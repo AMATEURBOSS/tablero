@@ -1,0 +1,48 @@
+import { useState, type FormEvent } from 'react'
+import Board from './Board'
+import { START } from './engine'
+import { useT } from './i18n'
+import { ready, supabase } from './supabase'
+
+export default function SignIn() {
+  const t = useT()
+  const [isNew, setNew] = useState(false)
+  const [busy, setBusy] = useState(false)
+  const [message, setMessage] = useState('')
+  const submit = async (e: FormEvent<HTMLFormElement>) => {
+    e.preventDefault()
+    const f = new FormData(e.currentTarget)
+    const email = String(f.get('email')).trim()
+    const password = String(f.get('password'))
+    setBusy(true)
+    setMessage('')
+    const { data, error } = isNew
+      ? await supabase.auth.signUp({ email, password, options: { data: { name: String(f.get('name')).trim() } } })
+      : await supabase.auth.signInWithPassword({ email, password })
+    setBusy(false)
+    if (error) setMessage(error.code === 'invalid_credentials' ? t('badLogin') : error.message || t('error'))
+    else if (!data.session) setMessage(t('confirmEmail'))
+  }
+  return (
+    <div className="welcome">
+      <div className="welcome-board" aria-hidden><Board board={START} viewer={1} dice={[{ n: 6, used: false }, { n: 5, used: false }]} /></div>
+      <div className="welcome-form">
+        <h1>Tablero</h1>
+        <p className="tagline">{t('tagline')}</p>
+        {ready ? (
+          <form onSubmit={submit}>
+            {isNew && <label>{t('name')}<input name="name" required maxLength={24} autoComplete="nickname" /></label>}
+            <label>{t('email')}<input name="email" type="email" required autoComplete="email" /></label>
+            <label>{t('password')}<input name="password" type="password" required minLength={6} autoComplete={isNew ? 'new-password' : 'current-password'} />
+              {isNew && <small>{t('passwordHint')}</small>}</label>
+            {message && <p className="error" role="alert">{message}</p>}
+            <button className="primary" disabled={busy}>{t(isNew ? 'signUp' : 'signIn')}</button>
+            <button type="button" className="plain" onClick={() => { setNew(!isNew); setMessage('') }}>{t(isNew ? 'haveAccount' : 'needAccount')}</button>
+            {!isNew && <small>{t('forgot')}</small>}
+          </form>
+        ) : <p className="setup">{t('notSetUp')}</p>}
+        <p className="local"><a href="#/local">{t('local')}</a> <span>{t('localHint')}</span></p>
+      </div>
+    </div>
+  )
+}
