@@ -143,8 +143,16 @@ small { font-size: 14.5px; font-weight: 450; }
   .welcome-form { width: 100%; max-width: 420px; }
 }
 @media (max-width: 640px) and (orientation: portrait) {
-  .table { max-width: calc((100dvh - 206px) / 1.444); min-width: min(100%, 300px); }
-  .actions { padding: 6px 4px 0; }
+  .table { max-width: calc((100dvh - 228px) / 1.444); min-width: min(100%, 300px); }
+  .actions { padding: 4px 4px 0; gap: 4px 10px; }
+  header { padding-block: 2px; }
+  .strip { min-height: 34px; padding-block: 2px; }
+  .board + .strip { margin-top: 4px; }
+  .strip:has(+ .board) { margin-bottom: 4px; }
+  /* Two buttons need the whole row, so the text goes above them. */
+  .actions:has(button + button) { flex-wrap: wrap; }
+  .actions:has(button + button) p { flex-basis: 100%; }
+  .actions button { flex: 1; }
   main { padding-inline: 8px; }
   .lobby, .welcome-form { padding-inline: 8px; }
 }

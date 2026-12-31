@@ -90,7 +90,7 @@ export default function OnlineGame({ id, me, names }: { id: string; me: string; 
           <>
             <h2>{t('waitingFor', canJoin ? t('player') : names(g.invited))}</h2>
             <p>{names(g.created_by)}</p>
-            {canJoin && <button className="primary" onClick={() => act(() => call('join_game', { gid: id }))}>{t('join')}</button>}
+            {canJoin && <button className="primary" onClick={() => act(() => call('join_game', { gid: id, open_roll: true }))}>{t('join')}</button>}
           </>
         )}
         {error && <p className="error" role="alert">{error}</p>}
@@ -101,19 +101,20 @@ export default function OnlineGame({ id, me, names }: { id: string; me: string; 
   const side: Side | 0 = g.white === me ? 1 : g.black === me ? -1 : 0
   const turnPlayer = names(g.winner)
   return (
-    <Match key={id} board={g.board} turn={g.turn} dice={g.dice} turnNo={g.move_count} over={g.status === 'finished'}
+    <Match key={id} board={g.board} turn={g.turn} dice={g.dice} phase={g.phase} opening={g.opening} turnNo={g.move_count} over={g.status === 'finished'}
       viewer={side || 1} controls={side ? [side] : []}
       names={{ white: names(g.white), red: names(g.black) }}
       online={{ white: here.has(g.white!), red: here.has(g.black!) }}
       history={moves} notice={error || (live ? '' : t('reconnect'))}
       onRoll={() => act(() => call('roll_dice', { gid: id }))}
+      onChoose={again => act(() => call('choose_opening', { gid: id, again }))}
       onPlay={(steps: Step[]) => act(() => call('play_move', { gid: id, steps }))}
       onResign={side ? () => act(() => call('resign_game', { gid: id })) : undefined}
       result={
         <div className="result">
           <h2>{g.winner === me ? t('youWin') : t('wins', turnPlayer)}</h2>
           <p>{t(g.points === 3 ? 'backgammon' : g.points === 2 ? 'gammon' : 'single')}{g.resigned && `, ${t('resigned')}`}</p>
-          {side !== 0 && <button className="primary" onClick={() => act(async () => go(await call<string>('rematch', { gid: id })))}>{t(g.rematch_id ? 'joinRematch' : 'rematch')}</button>}
+          {side !== 0 && <button className="primary" onClick={() => act(async () => go(await call<string>('rematch', { gid: id, open_roll: true })))}>{t(g.rematch_id ? 'joinRematch' : 'rematch')}</button>}
           <a className="button" href="#/">{t('lobby')}</a>
           {error && <p className="error" role="alert">{error}</p>}
         </div>

@@ -15,6 +15,11 @@ export type Board = number[]
 export type Side = 1 | -1
 export type Step = { from: number; die: number }
 
+/** How a game begins: one die each, then the higher one decides, then normal turns. */
+export type Phase = 'opening' | 'choice' | 'play'
+/** White's opening die and Black's. 0 = not rolled yet. */
+export type Opening = [number, number]
+
 export const START: Board = [0, -2, 0, 0, 0, 0, 5, 0, 3, 0, 0, 0, -5, 5, 0, 0, 0, -3, 0, -5, 0, 0, 0, 0, 2, 0]
 
 export const flip = (b: Board): Board => b.map((_, i) => -b[25 - i] || 0)
@@ -132,6 +137,7 @@ const die = () => {
   while (x[0] >= 252)
   return (x[0] % 6) + 1
 }
+export const rollDie = die
 export const rollDice = () => [die(), die()]
 
 /** Usual notation, such as 13/8 or bar/20*. */

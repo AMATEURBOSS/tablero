@@ -40,7 +40,9 @@ export default function Lobby({ me, names }: { me: string; names: (id: string | 
   const mine = games?.filter(isMine) ?? []
   const waiting = games?.filter(g => !isMine(g) && g.status === 'waiting' && !g.invited) ?? []
   const others = games?.filter(g => !isMine(g) && g.status === 'active') ?? []
-  const myTurn = (g: GameRow) => g.status === 'active' && (g.turn === 1 ? g.white : g.black) === me
+  const myTurn = (g: GameRow) => g.status === 'active' && (g.phase === 'opening'
+    ? g.opening[0] === g.opening[1] || g.opening[g.white === me ? 0 : 1] === 0
+    : (g.turn === 1 ? g.white : g.black) === me)
   const asksMe = (g: GameRow) => g.status === 'waiting' && g.invited === me
 
   return (
@@ -59,7 +61,7 @@ export default function Lobby({ me, names }: { me: string; names: (id: string | 
                   {g.status === 'active' && <span>{myTurn(g) ? t('yourTurn') : t('theirTurn', opp)}</span>}
                 </div>
                 {asksMe(g)
-                  ? <button className="primary" onClick={() => act(() => call<string>('join_game', { gid: g.id }))}>{t('join')}</button>
+                  ? <button className="primary" onClick={() => act(() => call<string>('join_game', { gid: g.id, open_roll: true }))}>{t('join')}</button>
                   : <a className={`button${myTurn(g) ? ' primary' : ''}`} href={`#/game/${g.id}`}>{t('open')}</a>}
               </li>
             )
@@ -69,7 +71,7 @@ export default function Lobby({ me, names }: { me: string; names: (id: string | 
           <h2>{t('openGames')}</h2>
           <ul className="games">{waiting.map(g => (
             <li key={g.id}><div><strong>{names(g.created_by)}</strong></div>
-              <button className="primary" onClick={() => act(() => call<string>('join_game', { gid: g.id }))}>{t('join')}</button></li>
+              <button className="primary" onClick={() => act(() => call<string>('join_game', { gid: g.id, open_roll: true }))}>{t('join')}</button></li>
           ))}</ul>
         </>}
         {others.length > 0 && <>

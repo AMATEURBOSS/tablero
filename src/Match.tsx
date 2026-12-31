@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import Board from './Board'
-import { applyStep, destinations, diceLeft, diceToPlay, flip, legalSteps, notation, offCount, pips, seenBy, type Board as B, type Side, type Step } from './engine'
+import { applyStep, destinations, diceLeft, diceToPlay, flip, legalSteps, notation, offCount, pips, seenBy, type Board as B, type Opening, type Phase, type Side, type Step } from './engine'
 import { sound, useT } from './i18n'
 import { play } from './sound'
 
@@ -10,6 +10,8 @@ type Props = {
   board: B
   turn: Side
   dice: number[] | null
+  phase: Phase
+  opening: Opening
   /** Counts turns, so a new roll is recognised as new. */
   turnNo: number
   over: boolean
@@ -21,6 +23,8 @@ type Props = {
   history: Turn[]
   onRoll: () => Promise<unknown> | void
   onPlay: (steps: Step[]) => Promise<unknown> | void
+  /** The winner of the opening roll plays it, or rolls again. */
+  onChoose: (again: boolean) => Promise<unknown> | void
   onResign?: () => void
   result?: ReactNode
   notice?: string
@@ -34,12 +38,18 @@ export default function Match(p: Props) {
   const [selected, setSelected] = useState<number | null>(null)
   const [busy, setBusy] = useState(false)
   const [asking, setAsking] = useState(false)
-  const mine = p.controls.includes(p.turn) && !p.over
+  const phase = p.over ? 'play' : p.phase
+  const mine = p.controls.includes(p.turn) && !p.over && phase === 'play'
+  const chooses = phase === 'choice' && p.controls.includes(p.turn)
+  const [whiteDie, redDie] = p.opening
+  const tie = whiteDie > 0 && whiteDie === redDie
+  const unrolled = (side: Side) => phase === 'opening' && (tie || p.opening[side === 1 ? 0 : 1] === 0)
+  const opens = p.controls.find(unrolled)
   const me = p.turn === p.viewer
   const name = (side: Side) => (side === 1 ? p.names.white : p.names.red)
 
   // A new board from outside replaces whatever was half-played here.
-  const stamp = `${p.turnNo}:${p.dice}:${p.over}`
+  const stamp = `${p.turnNo}:${p.dice}:${p.over}:${p.phase}:${p.opening}`
   const seen = useRef(stamp)
   if (seen.current !== stamp) {
     seen.current = stamp
@@ -79,7 +89,7 @@ export default function Match(p: Props) {
   const first = useRef(true)
   useEffect(() => {
     if (first.current) { first.current = false; return }
-    if (p.dice) play('dice')
+    if (p.dice || (phase === 'opening' && whiteDie + redDie) || phase === 'choice') play('dice')
     else play(p.over ? 'win' : 'checker')
   }, [stamp])
 
@@ -97,23 +107,30 @@ export default function Match(p: Props) {
         return diceToPlay(p.dice).map(n => {
           const i = spare.indexOf(n)
           if (i >= 0) spare.splice(i, 1)
-          return { n, used: i < 0 }
+          // The opening roll keeps one die of each colour when it is played.
+          const side: Side | undefined = p.turnNo === 0 && String(p.dice) === String(p.opening) ? (n === whiteDie ? 1 : -1) : undefined
+          return { n, used: i < 0, side }
         })
       })()
     : []
 
-  const opening = p.turnNo === 0 && p.dice && !steps.length ? t('first', name(p.turn)) + '. ' : ''
+  const openingStatus = () => {
+    if (phase === 'choice') return chooses ? (p.controls.length > 1 ? t('starts', name(p.turn)) : t('youStart')) : t('choosing', name(p.turn))
+    if (tie) return t('tie', whiteDie)
+    if (opens) return p.controls.length > 1 ? t('rollOneFor', name(opens)) : t('rollOne')
+    return t('waitRoll', name(unrolled(1) ? 1 : -1))
+  }
   const status = p.notice
-    || (stuck ? t('noMoves')
-      : mine ? (p.dice ? opening + (done || (opening && p.controls.length > 1) ? '' : p.controls.length > 1 ? t('theirTurn', name(p.turn)) : t('play')) : p.controls.length > 1 ? t('rolls', name(p.turn)) : t('rolling'))
-      : opening || t(p.dice ? 'plays' : 'rolls', name(p.turn)))
+    || (phase !== 'play' ? openingStatus() : stuck ? t('noMoves')
+      : mine ? (p.dice ? (done ? '' : p.controls.length > 1 ? t('theirTurn', name(p.turn)) : t('play')) : p.controls.length > 1 ? t('rolls', name(p.turn)) : t('rolling'))
+      : t(p.dice ? 'plays' : 'rolls', name(p.turn)))
 
   const other = -p.viewer as Side
   const strip = (side: Side) => {
     const b = side === p.turn ? now : flip(now)
     const here = p.online?.[side === 1 ? 'white' : 'red']
     return (
-      <div className={`strip${side === p.turn && !p.over ? ' strip-on' : ''}`}>
+      <div className={`strip${(phase === 'opening' ? unrolled(side) : side === p.turn) && !p.over ? ' strip-on' : ''}`}>
         <i className={`chip chip-${side === 1 ? 'white' : 'red'}`} aria-hidden />
         <strong>{name(side)}</strong>
         {here !== undefined && <span className={here ? 'here' : 'away'}>{t(here ? 'online' : 'offline')}</span>}
@@ -126,13 +143,17 @@ export default function Match(p: Props) {
     <div className="match">
       <div className="table">
         {strip(other)}
-        <Board board={shown} viewer={p.viewer} dice={dice} diceSide={p.turn} diceKey={`${p.turnNo}:${p.dice}`}
+        <Board board={shown} viewer={p.viewer} dice={dice}
+          opening={phase === 'play' ? undefined : p.viewer === 1 ? { mine: whiteDie, theirs: redDie } : { mine: redDie, theirs: whiteDie }} diceSide={p.turn} diceKey={`${p.turnNo}:${p.dice}`}
           mover={mine && p.dice && !busy ? (me ? 'me' : 'them') : null}
           sources={sources} selected={selected} targets={targets} onSelect={setSelected} onMove={step} />
         {strip(p.viewer)}
         {p.over ? p.result : (
           <div className="actions">
             <p role="status">{status}</p>
+            {opens && <button className="primary" disabled={busy} onClick={() => run(p.onRoll)}>{t('roll')}</button>}
+            {chooses && <button disabled={busy} onClick={() => run(() => p.onChoose(true))}>{t('rollAgain')}</button>}
+            {chooses && <button className="primary" disabled={busy} onClick={() => run(() => p.onChoose(false))}>{t('keepRoll', [...p.opening].sort((a, b) => b - a).join('-'))}</button>}
             {mine && !p.dice && <button className="primary" disabled={busy} onClick={() => run(p.onRoll)}>{t('roll')}</button>}
             {steps.length > 0 && <button disabled={busy} onClick={() => { setSteps([]); setSelected(null) }}>{t('undo')}</button>}
             {done && <button className="primary" disabled={busy} onClick={() => run(() => p.onPlay(steps))}>{t('done')}</button>}

@@ -110,8 +110,10 @@ export type BoardProps = {
   board: B
   /** Which colour the viewer plays: 1 White, -1 Red. */
   viewer: Side
-  dice?: { n: number; used: boolean }[]
+  dice?: { n: number; used: boolean; side?: Side }[]
   diceSide?: Side
+  /** The opening roll: one die in each player's half, 0 = not rolled. */
+  opening?: { mine: number; theirs: number }
   diceKey?: string | number
   /** Whose checkers can be moved now: the viewer's, or (sharing one screen) the other player's. */
   mover?: 'me' | 'them' | null
@@ -122,7 +124,7 @@ export type BoardProps = {
   onMove?: (from: number, to: number) => void
 }
 
-export default function Board({ board, viewer, dice = [], diceSide = 1, diceKey, mover, sources, selected = null, targets, onSelect, onMove }: BoardProps) {
+export default function Board({ board, viewer, dice = [], diceSide = 1, opening, diceKey, mover, sources, selected = null, targets, onSelect, onMove }: BoardProps) {
   const t = useT()
   const id = useId().replace(/:/g, '')
   const s = useNarrow() ? tall : wide
@@ -280,11 +282,15 @@ export default function Board({ board, viewer, dice = [], diceSide = 1, diceKey,
           const size = dice.length > 2 && s.tall ? 118 : s.die
           return (
             <g key={i} transform={`translate(${(i - (dice.length - 1) / 2) * (size * 1.2)} 0)`}>
-              <g className="tumble" style={{ animationDelay: `${i * 60}ms` }}><Die n={d.n} size={size} side={diceSide} used={d.used} /></g>
+              <g className="tumble" style={{ animationDelay: `${i * 60}ms` }}><Die n={d.n} size={size} side={d.side ?? diceSide} used={d.used} /></g>
             </g>
           )
         })}
       </g>
+
+      {opening && ([[opening.mine, halves[1], viewer], [opening.theirs, halves[0], -viewer]] as [number, number, Side][]).map(([n, x, side]) => n > 0 && (
+        <g key={`${side}${n}`} className="dice" transform={`translate(${x} ${mid})`}><g className="tumble"><Die n={n} size={s.die} side={side} /></g></g>
+      ))}
 
       {mover && active.map(p => (
         <rect key={p} {...zone(p)} className="hit" tabIndex={0} role="button" aria-label={label(p)}

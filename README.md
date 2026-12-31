@@ -40,6 +40,7 @@ The game appears at `https://YOUR-USERNAME.github.io/tablero/` a minute or two l
 ## Good to know
 
 - Every move is saved. A game nobody touches for 7 days ends with no score. To change that, edit `close_idle_games` in `supabase/schema.sql` and run the file again.
+- To start, each player rolls one die. A tie is rolled again. The higher one goes first and either plays those two dice or rolls both again.
 - Scoring: 1 point for a win, 2 for a gammon, 3 for a backgammon. There is no doubling cube.
 - On the free plan, Supabase pauses a project after about a week without use. Open the Supabase dashboard and restore it; nothing is lost.
 - Someone forgot their password? In the SQL Editor:

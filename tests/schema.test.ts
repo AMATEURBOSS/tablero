@@ -101,6 +101,42 @@ test('several games at once, played to the end, with correct scores', async () =
   expect(await game(r1)).toMatchObject({ status: 'finished', winner: (await game(r1)).white === g.white ? (await game(r1)).black : (await game(r1)).white, points: 1 })
 }, 180000)
 
+test('opening roll: one die each, ties again, then the winner chooses', async () => {
+  const seen = { tie: 0, kept: 0, again: 0 }
+  for (let i = 0; i < 60; i++) {
+    const [{ create_game: id }] = await as(A, 'select public.create_game()')
+    await as(B, 'select public.join_game($1, true)', [id])
+    let g = await game(id)
+    expect([g.phase, g.dice, g.opening]).toEqual(['opening', null, [0, 0]])
+    await expect(as(C, 'select public.roll_dice($1)', [id])).rejects.toThrow('not_your_turn')
+    while (g.phase === 'opening') {
+      const [x, y] = Math.random() < 0.5 ? [g.white, g.black] : [g.black, g.white]
+      const [{ roll_dice: one }] = await as(x, 'select public.roll_dice($1)', [id])
+      expect(one.filter((n: number) => n > 0)).toHaveLength(1)
+      expect((await as(x, 'select public.roll_dice($1)', [id]))[0].roll_dice).toEqual(one) // no rerolling
+      await expect(as(x, 'select public.play_move($1, $2)', [id, '[]'])).rejects.toThrow('not_your_turn')
+      await expect(as(x, 'select public.choose_opening($1, true)', [id])).rejects.toThrow('not_your_turn')
+      await as(y, 'select public.roll_dice($1)', [id])
+      g = await game(id)
+      if (g.phase === 'opening') { seen.tie++; expect(g.opening[0]).toBe(g.opening[1]) }
+    }
+    expect(g.phase).toBe('choice')
+    expect(g.turn).toBe(g.opening[0] > g.opening[1] ? 1 : -1)
+    const [first, second] = g.turn === 1 ? [g.white, g.black] : [g.black, g.white]
+    await expect(as(second, 'select public.choose_opening($1, true)', [id])).rejects.toThrow('not_your_turn')
+    const again = i % 2 === 0
+    await as(first, 'select public.choose_opening($1, $2)', [id, again])
+    await expect(as(first, 'select public.choose_opening($1, true)', [id])).rejects.toThrow('not_your_turn')
+    const after = await game(id)
+    expect(after.phase).toBe('play')
+    if (again) seen.again++
+    else { seen.kept++; expect(after.dice).toEqual(g.opening) }
+    await as(first, 'select public.play_move($1, $2)', [id, JSON.stringify(randomPlay(seenBy(after.board, after.turn), after.dice).steps)])
+    expect((await game(id)).turn).toBe(-g.turn)
+  }
+  expect(Math.min(...Object.values(seen))).toBeGreaterThan(0)
+}, 60000)
+
 test('server and app agree on what is legal, over thousands of random turns', async () => {
   const flags = { short: 0, bad: 0, max: 0 }
   let b = START

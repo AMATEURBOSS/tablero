@@ -1,6 +1,6 @@
 import { createClient } from '@supabase/supabase-js'
 import { SUPABASE_PUBLISHABLE_KEY, SUPABASE_URL } from './config'
-import type { Side, Step } from './engine'
+import type { Opening, Phase, Side, Step } from './engine'
 
 export const ready = Boolean(SUPABASE_URL && SUPABASE_PUBLISHABLE_KEY)
 export const supabase = createClient(SUPABASE_URL || 'http://localhost', SUPABASE_PUBLISHABLE_KEY || 'none', {
@@ -18,6 +18,8 @@ export type GameRow = {
   board: number[]
   turn: Side
   dice: number[] | null
+  phase: Phase
+  opening: Opening
   move_count: number
   winner: string | null
   points: 1 | 2 | 3 | null

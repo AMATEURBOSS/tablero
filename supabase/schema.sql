@@ -27,6 +27,10 @@ create table if not exists public.games (
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
 );
+-- How a game begins: each player rolls one die ('opening'), the higher one decides whether to
+-- play that roll or make a new one ('choice'), and then normal turns follow ('play').
+alter table public.games add column if not exists phase text not null default 'play' check (phase in ('opening', 'choice', 'play'));
+alter table public.games add column if not exists opening int[] not null default '{0,0}'; -- White's die, Black's die, 0 = not rolled
 create index if not exists games_status_idx on public.games (status, updated_at desc);
 
 create table if not exists public.moves (
@@ -212,7 +216,9 @@ begin
   return gid;
 end $$;
 
-create or replace function public.join_game(gid uuid) returns uuid
+-- open_roll: the players make the opening roll themselves. Without it, the server does it for them.
+drop function if exists public.join_game(uuid);
+create or replace function public.join_game(gid uuid, open_roll boolean default false) returns uuid
 language plpgsql security definer set search_path = '' as $$
 declare
   me uuid := public.bg_me();
@@ -227,7 +233,7 @@ begin
   if g.status <> 'waiting' or g.created_by = me or (g.invited is not null and g.invited <> me) then
     raise exception 'cannot_join';
   end if;
-  -- Opening roll: one die each, higher starts and plays both.
+  -- One die each, higher starts and plays both.
   loop
     a := public.bg_die();
     b := public.bg_die();
@@ -237,8 +243,9 @@ begin
     status = 'active',
     white = case when me_white then me else g.created_by end,
     black = case when me_white then g.created_by else me end,
-    turn = case when a > b then 1 else -1 end,
-    dice = array[a, b],
+    turn = case when open_roll or a > b then 1 else -1 end,
+    dice = case when open_roll then null else array[a, b] end,
+    phase = case when open_roll then 'opening' else 'play' end,
     updated_at = now()
   where id = gid;
   return gid;
@@ -254,16 +261,49 @@ language plpgsql security definer set search_path = '' as $$
 declare
   me uuid := public.bg_me();
   g public.games;
+  i int;
 begin
   select * into g from public.games where id = gid for update;
+  if g.status = 'active' and g.phase = 'opening' and me in (g.white, g.black) then
+    -- One die each. A tie is rolled again.
+    i := case when me = g.white then 1 else 2 end;
+    if g.opening[1] = g.opening[2] then g.opening := '{0,0}'; end if;
+    if g.opening[i] = 0 then
+      g.opening[i] := public.bg_die();
+      update public.games set opening = g.opening, updated_at = now() where id = gid;
+      if 0 <> all (g.opening) and g.opening[1] <> g.opening[2] then
+        update public.games set phase = 'choice', turn = case when g.opening[1] > g.opening[2] then 1 else -1 end where id = gid;
+      end if;
+    end if;
+    return g.opening;
+  end if;
   if g.status is distinct from 'active' or me is distinct from (case when g.turn = 1 then g.white else g.black end) then
     raise exception 'not_your_turn';
   end if;
-  if g.dice is null then
+  if g.dice is null and g.phase = 'play' then
     g.dice := array[public.bg_die(), public.bg_die()];
     update public.games set dice = g.dice, updated_at = now() where id = gid;
   end if;
   return g.dice;
+end $$;
+
+-- The winner of the opening roll plays those two dice, or rolls both dice again.
+create or replace function public.choose_opening(gid uuid, again boolean) returns void
+language plpgsql security definer set search_path = '' as $$
+declare
+  me uuid := public.bg_me();
+  g public.games;
+begin
+  select * into g from public.games where id = gid for update;
+  if g.status is distinct from 'active' or g.phase <> 'choice'
+     or me is distinct from (case when g.turn = 1 then g.white else g.black end) then
+    raise exception 'not_your_turn';
+  end if;
+  update public.games set
+    phase = 'play',
+    dice = case when again then array[public.bg_die(), public.bg_die()] else g.opening end,
+    updated_at = now()
+  where id = gid;
 end $$;
 
 create or replace function public.play_move(gid uuid, steps jsonb) returns void
@@ -314,7 +354,8 @@ begin
 end $$;
 
 -- The first player to ask creates the rematch; the second one joins it.
-create or replace function public.rematch(gid uuid) returns uuid
+drop function if exists public.rematch(uuid);
+create or replace function public.rematch(gid uuid, open_roll boolean default false) returns uuid
 language plpgsql security definer set search_path = '' as $$
 declare
   me uuid := public.bg_me();
@@ -325,7 +366,7 @@ begin
   if g.status is distinct from 'finished' or not (me in (g.white, g.black)) then raise exception 'not_found'; end if;
   if g.rematch_id is not null then
     if exists (select 1 from public.games where id = g.rematch_id and status = 'waiting' and invited = me) then
-      return public.join_game(g.rematch_id);
+      return public.join_game(g.rematch_id, open_roll);
     end if;
     return g.rematch_id;
   end if;
@@ -352,7 +393,7 @@ begin
   for f in
     select p.oid::regprocedure as sig, p.proname from pg_proc p join pg_namespace n on n.oid = p.pronamespace
     where n.nspname = 'public' and (p.proname like 'bg\_%' or p.proname in
-      ('create_game', 'join_game', 'cancel_game', 'roll_dice', 'play_move', 'resign_game', 'rematch', 'close_idle_games'))
+      ('create_game', 'join_game', 'cancel_game', 'roll_dice', 'choose_opening', 'play_move', 'resign_game', 'rematch', 'close_idle_games'))
   loop
     execute format('revoke all on function %s from public, anon, authenticated', f.sig);
     if f.proname not like 'bg\_%' then execute format('grant execute on function %s to authenticated', f.sig); end if;
