@@ -1,9 +1,9 @@
 import Confirm from './Confirm'
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import Board from './Board'
-import { applyStep, destinations, diceLeft, diceToPlay, flip, legalSteps, notation, offCount, pips, seenBy, type Board as B, type Opening, type Phase, type Side, type Step } from './engine'
-import { sound, useT } from './i18n'
-import { play } from './sound'
+import { applyStep, destinations, isHit, diceLeft, diceToPlay, flip, legalSteps, notation, offCount, pips, seenBy, type Board as B, type Opening, type Phase, type Side, type Step } from './engine'
+import { sound, useT, voices } from './i18n'
+import { play, preload, say } from './sound'
 
 export type Turn = { n: number; side: Side; dice: number[]; steps: (Step & { hit?: boolean })[] }
 type Props = {
@@ -16,6 +16,8 @@ type Props = {
   /** Counts turns, so a new roll is recognised as new. */
   turnNo: number
   over: boolean
+  /** Whether the person at this screen won, once the game is over. */
+  won?: boolean
   viewer: Side
   /** The sides this screen may play. */
   controls: Side[]
@@ -62,6 +64,8 @@ function Clock({ deadline, seconds }: { deadline: number; seconds: number }) {
 export default function Match(p: Props) {
   const t = useT()
   const soundOn = sound.use()
+  const voicesOn = voices.use()
+  useEffect(preload, [soundOn, voicesOn])
   const [steps, setSteps] = useState<Step[]>([])
   const [selected, setSelected] = useState<number | null>(null)
   const [busy, setBusy] = useState(false)
@@ -143,18 +147,35 @@ export default function Match(p: Props) {
   }, [p.deadline, p.over])
 
   const first = useRef(true)
+  const heardTurn = useRef(p.turnNo)
   useEffect(() => {
     if (first.current) { first.current = false; return }
-    if (p.dice || (phase === 'opening' && whiteDie + redDie) || phase === 'choice') play('dice')
-    else play(p.over ? 'win' : 'checker')
+    const newTurn = heardTurn.current !== p.turnNo
+    heardTurn.current = p.turnNo
+    if (p.over) {
+      if (!say(p.won ? 'win' : 'lose')) play(p.won ? 'win' : 'checker')
+    } else if (doubling) {
+      if (!say('double')) play('checker')
+    } else if (p.dice || (phase === 'opening' && whiteDie + redDie) || phase === 'choice') {
+      play('dice')
+      if (p.dice && p.dice[0] === p.dice[1]) say('pair', 0.4)
+    } else {
+      play('checker')
+      // Someone else's move just arrived. My own captures were heard as I made them.
+      const last = p.history[p.history.length - 1]
+      if (newTurn && last?.steps.some(s => s.hit) && !p.controls.includes(last.side)) say(p.controls.length ? 'captured' : 'capture')
+    }
   }, [stamp])
 
   const step = (from: number, to: number) => {
     const path = ways.get(toRule(to))
     if (!path || from !== selected) return
+    let b = now
+    const captures = path.some(s => { const hit = isHit(b, s); b = applyStep(b, s); return hit })
     setSteps([...steps, ...path])
     setSelected(null)
     play('checker')
+    if (captures) say('capture')
   }
 
   const dice = p.dice
@@ -252,7 +273,8 @@ export default function Match(p: Props) {
           </ol>
         ) : <p className="quiet">{t('noMovesYet')}</p>}
         <div className="row">
-          <button className="plain" aria-pressed={soundOn === 'on'} onClick={() => sound.set(soundOn === 'on' ? 'off' : 'on')}>{t('sound')}: {soundOn === 'on' ? 'on' : 'off'}</button>
+          <button className="plain" aria-pressed={soundOn === 'on'} onClick={() => sound.set(soundOn === 'on' ? 'off' : 'on')}>{t('sound')}: {t(soundOn === 'on' ? 'on' : 'offWord')}</button>
+          {soundOn === 'on' && <button className="plain" aria-pressed={voicesOn === 'on'} onClick={() => voices.set(voicesOn === 'on' ? 'off' : 'on')}>{t('voices')}: {t(voicesOn === 'on' ? 'on' : 'offWord')}</button>}
           {p.onResign && !p.over && <Confirm plain label={t('resign')} ask={t('resignAsk')} onYes={p.onResign} />}
           {!p.over && p.tools}
         </div>

@@ -149,7 +149,7 @@ export default function OnlineGame({ id, me, names }: { id: string; me: string; 
   const matchOver = Math.max(...g.score) >= g.match_to
   if (replaying) return <Replay moves={moves} names={{ white, red }} viewer={side || 1} onClose={() => setReplaying(false)} />
   return (
-    <Match key={id} board={g.board} turn={g.turn} dice={g.dice} phase={g.phase} opening={g.opening} turnNo={g.move_count} over={g.status === 'finished'}
+    <Match key={id} board={g.board} turn={g.turn} dice={g.dice} phase={g.phase} opening={g.opening} turnNo={g.move_count} over={g.status === 'finished'} won={!side || g.winner === me}
       viewer={side || 1} controls={side ? [side] : []}
       names={{ white, red }}
       matchTo={g.match_to} score={g.score} crawford={g.crawford && g.cube_on} cubeOn={g.cube_on} cube={g.cube} cubeOwner={g.cube_owner}

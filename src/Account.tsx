@@ -1,7 +1,8 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { BoardPicker } from './Options'
-import { useT } from './i18n'
+import { sound, useT, voices } from './i18n'
 import { needsHomeScreen, pushIsOn, pushWorks, turnPushOff, turnPushOn } from './push'
+import { moments, say } from './sound'
 import { supabase } from './supabase'
 
 export function PushSwitch({ compact }: { compact?: boolean }) {
@@ -26,6 +27,20 @@ export function PushSwitch({ compact }: { compact?: boolean }) {
       <p>{t(needsHomeScreen ? 'pushIos' : !pushWorks ? 'pushNo' : on ? 'pushOn' : 'pushOff')}</p>
       {pushWorks && <button type="button" disabled={busy} onClick={change}>{t(on ? 'pushStop' : 'pushStart')}</button>}
       {note && <p className="error" role="alert">{note}</p>}
+    </div>
+  )
+}
+
+function Sounds() {
+  const t = useT()
+  const on = sound.use()
+  const funny = voices.use()
+  return (
+    <div>
+      <p>{t('soundsText')}</p>
+      <label className="check"><input type="checkbox" checked={on === 'on'} onChange={e => sound.set(e.target.checked ? 'on' : 'off')} /><span>{t('sound')}</span></label>
+      {on === 'on' && <label className="check"><input type="checkbox" checked={funny === 'on'} onChange={e => voices.set(e.target.checked ? 'on' : 'off')} /><span>{t('voices')}</span></label>}
+      {on === 'on' && funny === 'on' && <><p>{t('tryIt')}</p><div className="row">{moments.map(m => <button key={m} type="button" className="small" onClick={() => say(m)}>{t(`sound_${m}`)}</button>)}</div></>}
     </div>
   )
 }
@@ -67,6 +82,10 @@ export default function Account({ me, name, reload }: { me: string; name: string
         <section>
           <h2>{t('notifications')}</h2>
           <PushSwitch />
+        </section>
+        <section>
+          <h2>{t('sounds')}</h2>
+          <Sounds />
         </section>
         <section><BoardPicker /></section>
         <section>

@@ -124,6 +124,8 @@ const en = {
   cubeFree: 'House rule: either player can double', cubeFreeHint: 'Normally, only the player who accepted the last double can double next.',
   doubleTaken: 'Double accepted!', cubeOpen: 'Cube at {0}. Either player can double before rolling.', cubeYours: 'You have the cube at {0}. Only you can double next, before you roll.',
   cubeTheirs: '{0} has the cube at {1}, so only {0} can double next.', cubeTop: 'The cube is at 64, the highest it goes.', cubeIfTaken: 'Nobody loses a turn. If you play on, {0} rolls next.', cubeWaits: 'Nobody loses a turn. If the double is accepted, the player who offered it rolls next.',
+  sounds: 'Sounds', soundsText: 'Turned on or off for this device only.', voices: 'Funny sounds', tryIt: 'Try them', on: 'on', offWord: 'off',
+  sound_capture: 'You capture', sound_captured: 'You get captured', sound_pair: 'A pair', sound_double: 'A double', sound_win: 'You win', sound_lose: 'You lose',
   light: 'Light', dark: 'Dark', sound: 'Sound', off: 'off', bar: 'Bar', point: 'Point {0}', bearOff: 'Bear off',
   error: 'That did not work. Check your connection and try again.', cannotJoin: 'Someone already joined this game.',
   badLogin: 'That email and password do not match.', reconnect: 'Reconnecting…', loading: 'Loading…',
@@ -253,6 +255,8 @@ const es: typeof en = {
   cubeFree: 'Regla de la casa: cualquiera puede doblar', cubeFreeHint: 'Normalmente, solo puede volver a doblar quien aceptó el último doble.',
   doubleTaken: '¡Doble aceptado!', cubeOpen: 'Dado en {0}. Cualquiera puede doblar antes de tirar.', cubeYours: 'Tienes el dado de doblar en {0}. Solo tú puedes doblar ahora, antes de tirar.',
   cubeTheirs: '{0} tiene el dado de doblar en {1}: solo {0} puede doblar ahora.', cubeTop: 'El dado está en 64, el máximo.', cubeIfTaken: 'Nadie pierde su turno. Si sigues, tira {0}.', cubeWaits: 'Nadie pierde su turno. Si se acepta el doble, tira quien lo propuso.',
+  sounds: 'Sonidos', soundsText: 'Se activan o desactivan solo en este dispositivo.', voices: 'Sonidos chistosos', tryIt: 'Pruébalos', on: 'sí', offWord: 'no',
+  sound_capture: 'Comes una ficha', sound_captured: 'Te comen una ficha', sound_pair: 'Sale un par', sound_double: 'Alguien dobla', sound_win: 'Ganas', sound_lose: 'Pierdes',
   light: 'Claras', dark: 'Oscuras', sound: 'Sonido', off: 'fuera', bar: 'Barra', point: 'Punto {0}', bearOff: 'Sacar ficha',
   error: 'No funcionó. Revisa tu conexión e inténtalo de nuevo.', cannotJoin: 'Alguien ya se unió a esta partida.',
   badLogin: 'El correo y la contraseña no coinciden.', reconnect: 'Reconectando…', loading: 'Cargando…',
@@ -279,6 +283,8 @@ export const lang = setting<Lang>('tablero-lang', navigator.language.startsWith(
 export const chosenGroup = setting<string>('tablero-group', '')
 export const board = setting<'talavera' | 'classic' | 'beach' | 'night'>('tablero-board', 'talavera')
 export const sound = setting<'on' | 'off'>('tablero-sound', 'on')
+/** The funny sounds, separately from the plain clicks. */
+export const voices = setting<'on' | 'off'>('tablero-voices', 'on')
 
 export function useT() {
   const l = lang.use()

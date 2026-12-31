@@ -53,6 +53,7 @@ The game appears at `https://YOUR-USERNAME.github.io/tablero/` a minute or two l
 | `src/OnlineGame.tsx`, `src/Lobby.tsx` | Online play, invitations and scores |
 | `src/Groups.tsx`, `src/Share.tsx` | Groups, invite links and WhatsApp sharing |
 | `src/styles.css` | Colours and layout. The palette is at the top |
+| `src/sounds` | Funny sounds. Drop a file in a folder to add one, see the README there |
 | `src/i18n.ts` | Every word, in English and Spanish |
 | `supabase/schema.sql` | Accounts, groups, games and scores. Rolls the dice and checks every move |
 | `supabase/extras.sql` | Matches, doubling, timer, chat, records, seasons, notifications |
