@@ -215,13 +215,13 @@ export default function Board({ board, viewer, dice = [], diceSide = 1, opening,
     <svg ref={svg} className={`board${mover ? ' board-live' : ''}`} viewBox={`0 0 ${s.W} ${s.H}`} role="group" aria-label="Backgammon"
       onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={() => setDrag(null)}>
       <defs>
-        <linearGradient id={`${id}w`} x1="0" y1="0" x2="1" y2="1"><stop offset="0" stopColor="#7a3f22" /><stop offset=".5" stopColor="#5c2b17" /><stop offset="1" stopColor="#43200f" /></linearGradient>
+        <linearGradient id={`${id}w`} x1="0" y1="0" x2="1" y2="1"><stop offset="0" style={{ stopColor: 'var(--wood1)' }} /><stop offset=".5" style={{ stopColor: 'var(--wood2)' }} /><stop offset="1" style={{ stopColor: 'var(--wood3)' }} /></linearGradient>
         <pattern id={`${id}g`} width="260" height="22" patternUnits="userSpaceOnUse" patternTransform="rotate(1.2)">
           <path d="M0 5 C60 1 120 10 260 5 M0 14 C80 19 170 9 260 14" fill="none" stroke="#2b1207" strokeOpacity=".28" strokeWidth="2" />
         </pattern>
         <pattern id={`${id}f`} width="10" height="10" patternUnits="userSpaceOnUse"><path d="M0 2.5H10M2.5 0V10" stroke="#fff" strokeOpacity=".045" strokeWidth="2" /></pattern>
-        <radialGradient id={`${id}lw`} cx=".35" cy=".28" r=".85"><stop offset="0" stopColor="#fff" /><stop offset=".7" stopColor="#f4efe4" /><stop offset="1" stopColor="#d9d0bd" /></radialGradient>
-        <radialGradient id={`${id}lr`} cx=".35" cy=".28" r=".85"><stop offset="0" stopColor="#d8315f" /><stop offset=".65" stopColor="#ad1445" /><stop offset="1" stopColor="#7d0a30" /></radialGradient>
+        <radialGradient id={`${id}lw`} cx=".35" cy=".28" r=".85"><stop offset="0" style={{ stopColor: 'var(--l1)' }} /><stop offset=".7" style={{ stopColor: 'var(--l2)' }} /><stop offset="1" style={{ stopColor: 'var(--l3)' }} /></radialGradient>
+        <radialGradient id={`${id}lr`} cx=".35" cy=".28" r=".85"><stop offset="0" style={{ stopColor: 'var(--d1)' }} /><stop offset=".65" style={{ stopColor: 'var(--d2)' }} /><stop offset="1" style={{ stopColor: 'var(--d3)' }} /></radialGradient>
         {(['white', 'red'] as const).map(c => (
           <g key={c} id={`${id}${c}`} className={`ck ck-${c}`}>
             <ellipse cy={s.R * 0.13} rx={s.R} ry={s.R} className="ck-shade" />
@@ -263,7 +263,7 @@ export default function Board({ board, viewer, dice = [], diceSide = 1, opening,
           <g key={c.id} className={`mover${held ? ' held' : ''}`}
             style={{ transform: held ? `translate(${drag!.x}px, ${drag!.y - 14}px) scale(1.12)` : `translate(${p.x}px, ${p.y}px) scale(${p.k})` }}>
             <use href={`#${id}${c.mine ? mineColor : mineColor === 'white' ? 'red' : 'white'}`} />
-            {c.i === count.get(c.place)! - 1 && canPick(c) && <circle r={s.R + 3} className={selected === c.place ? 'pick pick-on' : 'pick'} />}
+            {c.i === count.get(c.place)! - 1 && (canPick(c) || (!mover && c.mine && selected === c.place)) && <circle r={s.R + 3} className={selected === c.place ? 'pick pick-on' : 'pick'} />}
           </g>
         )
       })}

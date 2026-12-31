@@ -8,7 +8,7 @@ export const supabase = createClient(SUPABASE_URL || 'http://localhost', SUPABAS
 })
 
 export type Profile = { id: string; name: string }
-export type Group = { id: string; name: string; owner: string | null; invite_code: string }
+export type Group = { id: string; name: string; owner: string | null; invite_code: string; seasons: boolean }
 export type GameRow = {
   id: string
   group_id: string
@@ -23,13 +23,23 @@ export type GameRow = {
   phase: Phase
   opening: Opening
   move_count: number
+  match_to: number
+  score: [number, number]
+  cube_on: boolean
+  cube: number
+  cube_owner: Side | 0
+  crawford: boolean
+  turn_limit: number | null
+  turn_started: string
   winner: string | null
-  points: 1 | 2 | 3 | null
+  points: number | null
   resigned: boolean
   rematch_id: string | null
   updated_at: string
 }
 export type MoveRow = { n: number; side: Side; dice: number[]; steps: (Step & { hit: boolean })[] }
+export type HeadToHead = { them: string; wins: number; losses: number; points_for: number; points_against: number }
+export type Champion = { month: string; winner: string; points: number }
 export type Score = Profile & { wins: number; losses: number; gammons: number; points: number }
 
 /** Calls one of the functions in supabase/schema.sql and throws if it fails. */

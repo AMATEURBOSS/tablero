@@ -15,8 +15,8 @@ export type Board = number[]
 export type Side = 1 | -1
 export type Step = { from: number; die: number }
 
-/** How a game begins: one die each, then the higher one decides, then normal turns. */
-export type Phase = 'opening' | 'choice' | 'play'
+/** One die each, then the higher one decides, then normal turns. 'double' waits for an answer to a double. */
+export type Phase = 'opening' | 'choice' | 'play' | 'double'
 /** White's opening die and Black's. 0 = not rolled yet. */
 export type Opening = [number, number]
 

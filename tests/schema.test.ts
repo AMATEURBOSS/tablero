@@ -8,10 +8,10 @@ const db = new PGlite()
 const A = '00000000-0000-0000-0000-00000000000a'
 const B = '00000000-0000-0000-0000-00000000000b'
 const C = '00000000-0000-0000-0000-00000000000c'
-const sql = readFileSync(new URL('../supabase/schema.sql', import.meta.url), 'utf8')
+const sql = ['schema', 'extras'].map(f => readFileSync(new URL(`../supabase/${f}.sql`, import.meta.url), 'utf8')).join('\n')
 
 const as = async (id: string | null, q: string, p: unknown[] = []) => {
-  await db.exec(`reset role; select set_config('test.uid', '${id ?? ''}', false); set role ${id ? 'authenticated' : 'anon'}`)
+  await db.exec(`reset role; select set_config('request.jwt.claims', '${id ? JSON.stringify({ sub: id }) : ''}', false); set role ${id ? 'authenticated' : 'anon'}`)
   try {
     return (await db.query<any>(q, p)).rows
   } finally {
@@ -31,10 +31,10 @@ const randomPlay = (b: Board, dice: number[]) => {
 
 beforeAll(async () => {
   await db.exec(`
-    create role anon; create role authenticated;
+    create role anon; create role authenticated; create role service_role;
     create schema auth; grant usage on schema auth to anon, authenticated;
     create table auth.users (id uuid primary key, email text, raw_user_meta_data jsonb);
-    create function auth.uid() returns uuid language sql stable as $$ select nullif(current_setting('test.uid', true), '')::uuid $$;
+    create function auth.uid() returns uuid language sql stable as $$ select (nullif(current_setting('request.jwt.claims', true), '')::jsonb ->> 'sub')::uuid $$;
     create publication supabase_realtime;
     insert into auth.users values ('${C}', 'early@x.com', null);`)
   await db.exec(sql)
@@ -234,4 +234,180 @@ test('idle games close with no score', async () => {
   await db.query(`update public.games set updated_at = now() - interval '8 days' where id = $1`, [id])
   await as(C, 'select public.close_idle_games()')
   expect(await game(id)).toMatchObject({ status: 'expired', winner: null })
+})
+
+/** Two players in a running game, past the opening. */
+const start = async (options: string) => {
+  const [{ create_game: id }] = await as(A, `select public.create_game(null, ${options})`)
+  await as(B, 'select public.join_game($1)', [id])
+  return id
+}
+const turnOf = async (id: string) => {
+  const g = await game(id)
+  return g.turn === 1 ? { g, me: g.white, other: g.black } : { g, me: g.black, other: g.white }
+}
+const playTurn = async (id: string) => {
+  const { me } = await turnOf(id)
+  await as(me, 'select public.roll_dice($1)', [id])
+  const { g } = await turnOf(id)
+  await as(me, 'select public.play_move($1, $2)', [id, JSON.stringify(randomPlay(seenBy(g.board, g.turn), g.dice).steps)])
+}
+
+test('doubling cube', async () => {
+  const off = await start('1, false')
+  await playTurn(off)
+  await expect(as((await turnOf(off)).me, 'select public.offer_double($1)', [off])).rejects.toThrow('not_your_turn')
+
+  const id = await start('1, true')
+  await expect(as((await turnOf(id)).me, 'select public.offer_double($1)', [id])).rejects.toThrow('not_your_turn') // already rolled
+  await playTurn(id)
+  let { me, other } = await turnOf(id)
+  await expect(as(other, 'select public.offer_double($1)', [id])).rejects.toThrow('not_your_turn')
+  await as(me, 'select public.offer_double($1)', [id])
+  await expect(as(me, 'select public.answer_double($1, true)', [id])).rejects.toThrow('not_your_turn')
+  await as(me, 'select public.roll_dice($1)', [id])
+  expect((await game(id)).dice).toBeNull() // no rolling while waiting for the answer
+  await as(other, 'select public.answer_double($1, true)', [id])
+  expect(await game(id)).toMatchObject({ phase: 'play', cube: 2, cube_owner: -(await game(id)).turn })
+  await expect(as(me, 'select public.offer_double($1)', [id])).rejects.toThrow('not_your_turn') // the other player has the cube now
+  await playTurn(id)
+  ;({ me, other } = await turnOf(id))
+  await as(me, 'select public.offer_double($1)', [id])
+  await as(other, 'select public.answer_double($1, false)', [id])
+  expect(await game(id)).toMatchObject({ status: 'finished', winner: me, points: 2, cube: 2 })
+})
+
+test('matches carry the score, and the Crawford game has no doubling', async () => {
+  let id = await start('3, true')
+  await as((await game(id)).black, 'select public.resign_game($1)', [id]) // White 1-0
+  expect(await game(id)).toMatchObject({ score: [1, 0], points: 1 })
+  const next = async () => {
+    const [{ next_game: n }] = await as(A, 'select public.next_game($1)', [id])
+    expect((await as(B, 'select public.next_game($1)', [id]))[0].next_game).toBe(n)
+    id = n
+  }
+  await next()
+  expect(await game(id)).toMatchObject({ phase: 'opening', score: [1, 0], match_to: 3, crawford: false })
+  await as((await game(id)).black, 'select public.resign_game($1)', [id])
+  await next()
+  expect(await game(id)).toMatchObject({ score: [2, 0], crawford: true })
+  await as((await game(id)).white, 'select public.resign_game($1)', [id])
+  await next()
+  expect(await game(id)).toMatchObject({ score: [2, 1], crawford: false })
+  await as((await game(id)).black, 'select public.resign_game($1)', [id])
+  expect(await game(id)).toMatchObject({ score: [3, 1] })
+  await expect(as(A, 'select public.next_game($1)', [id])).rejects.toThrow('not_found')
+  const [{ rematch: again }] = await as(A, 'select public.rematch($1)', [id])
+  expect(await game(again)).toMatchObject({ match_to: 3, cube_on: true, score: [0, 0] })
+  await as(A, 'select public.cancel_game($1)', [again])
+})
+
+test('turn timer', async () => {
+  const late = (id: string) => db.query(`update public.games set turn_started = now() - interval '40 seconds' where id = $1`, [id])
+  await expect(as(A, 'select public.create_game(null, 1, false, 1)')).rejects.toThrow('bad_options')
+  const free = await start('1, false')
+  await late(free)
+  expect((await as(A, 'select public.time_up($1) t', [free]))[0].t).toBe(false) // no timer in this game
+  // An opening nobody rolled, then a choice nobody made.
+  const [{ create_game: slow }] = await as(A, 'select public.create_game(null, 1, false, 30)')
+  await as(B, 'select public.join_game($1, true)', [slow])
+  for (let i = 0; i < 40 && (await game(slow)).phase !== 'play'; i++) { await late(slow); expect((await as(B, 'select public.time_up($1) t', [slow]))[0].t).toBe(true) }
+  expect((await game(slow)).phase).toBe('play')
+
+  const id = await start('1, true, 30')
+  const { g, me, other } = await turnOf(id)
+  expect((await as(other, 'select public.time_up($1) t', [id]))[0].t).toBe(false) // not yet
+  await expect(as(C, 'select public.time_up($1)', [id])).rejects.toThrow('not_found')
+  await late(id)
+  expect((await as(other, 'select public.time_up($1) t', [id]))[0].t).toBe(true)
+  let now = await game(id)
+  expect([now.turn, now.move_count, now.missed[g.turn === 1 ? 0 : 1]]).toEqual([-g.turn, 1, 1])
+  expect((await as(other, 'select public.time_up($1) t', [id]))[0].t).toBe(false) // the clock started again
+  await playTurn(id) // the other player is on time
+  await late(id); await as(other, 'select public.time_up($1)', [id])
+  await playTurn(id)
+  await late(id); await as(other, 'select public.time_up($1)', [id])
+  now = await game(id)
+  expect(now).toMatchObject({ status: 'finished', winner: other })
+  expect(me).not.toBe(other)
+  // Playing in time clears the count, and an unanswered double is declined.
+  const d = await start('1, true, 30')
+  await late(d); await as(A, 'select public.time_up($1)', [d])
+  await playTurn(d); await playTurn(d)
+  expect((await game(d)).missed).toEqual([0, 0])
+  const t = await turnOf(d)
+  await as(t.me, 'select public.offer_double($1)', [d])
+  await late(d); await as(t.me, 'select public.time_up($1)', [d])
+  expect(await game(d)).toMatchObject({ status: 'finished', winner: t.me, points: 1 })
+})
+
+test('automatic plays are always legal', async () => {
+  let b = START
+  for (let i = 0; i < 600; i++) {
+    const dice = rollDice()
+    const [{ s }] = (await db.query<any>('select public.bg_any_play($1, $2) s', [b, dice])).rows
+    const next = (await db.query<any>('select board from public.bg_play($1, $2, $3)', [b, dice, JSON.stringify(s)])).rows[0].board
+    b = offCount(next) === 15 ? START : flip(next)
+  }
+}, 60000)
+
+test('chat stays between the group, and only players write', async () => {
+  const id = await start('1, false')
+  await as(A, `select public.send_message($1, '  hola  ')`, [id])
+  await expect(as(C, `select public.send_message($1, 'x')`, [id])).rejects.toThrow('not_found')
+  await expect(as(A, `select public.send_message($1, '  ')`, [id])).rejects.toThrow()
+  expect(await as(B, 'select body from public.messages where game_id = $1', [id])).toEqual([{ body: 'hola' }])
+  const F = '00000000-0000-0000-0000-00000000000f'
+  await db.exec(`insert into auth.users values ('${F}', 'f@x.com', '{}')`)
+  for (const t of ['messages', 'head_to_head', 'champions']) expect([t, await as(F, `select * from public.${t}`)]).toEqual([t, []])
+})
+
+test('records and seasons', async () => {
+  const [{ group_id: grp }] = (await db.query<any>(`select group_id from public.group_members where player_id = '${C}'`)).rows
+  const [r] = await as(A, `select * from public.head_to_head where me = '${A}' and them = '${B}' and group_id = '${grp}'`)
+  const [o] = await as(A, `select * from public.head_to_head where me = '${B}' and them = '${A}' and group_id = '${grp}'`)
+  expect([r.wins, r.losses, r.points_for, r.points_against]).toEqual([o.losses, o.wins, o.points_against, o.points_for])
+  expect(r.wins + r.losses).toBeGreaterThan(5)
+  await expect(as(A, `select public.set_seasons('${grp}', true, 'UTC')`)).rejects.toThrow('not_owner')
+  const total = async () => (await as(A, `select sum(points)::int n from public.leaderboard where group_id = '${grp}'`))[0].n
+  const all = await total()
+  await db.query(`update public.games set updated_at = updated_at - interval '40 days' where group_id = $1 and winner = $2`, [grp, A])
+  await as(C, `select public.set_seasons('${grp}', true, 'America/Mexico_City')`)
+  expect(await total()).toBeLessThan(all)
+  expect(await as(B, 'select winner from public.champions where group_id = $1', [grp])).toEqual([{ winner: A }])
+  await as(C, `select public.set_seasons('${grp}', false, 'nowhere')`)
+  expect(await total()).toBe(all)
+})
+
+test('notifications: only for people who asked, and only while they still matter', async () => {
+  const claim = async () => {
+    await db.exec(`update public.notices set created_at = now() - interval '1 minute'; set role service_role`)
+    try { return (await db.query<any>('select kind, endpoint, who from public.claim_notices()')).rows } finally { await db.exec('reset role') }
+  }
+  const silent = await start('1, false')
+  await playTurn(silent)
+  expect(await claim()).toEqual([])
+  await expect(as(A, 'select * from public.claim_notices()')).rejects.toThrow()
+  for (const t of ['push_subscriptions', 'notices', 'push_config']) await expect(as(A, `select * from public.${t}`)).rejects.toThrow()
+  await expect(as(A, `select public.save_push('http://bad', 'k', 's', 'en')`)).rejects.toThrow()
+  await as(A, `select public.save_push('https://push/a', 'k', 's', 'es')`)
+  const id = await start('1, true')
+  expect((await claim())[0]).toMatchObject({ kind: expect.stringMatching('joined|turn'), endpoint: 'https://push/a', who: 'beto' })
+  while ((await turnOf(id)).me !== A) await playTurn(id)
+  await claim()
+  await playTurn(id) // Ana plays, then Beto: now it's Ana's turn
+  await playTurn(id)
+  expect(await claim()).toEqual([{ kind: 'turn', endpoint: 'https://push/a', who: 'beto' }])
+  await playTurn(id); await playTurn(id); await playTurn(id) // she already played: nothing to say
+  expect(await claim()).toEqual([])
+  await as(B, 'select public.offer_double($1)', [id])
+  expect((await claim())[0].kind).toBe('double')
+  await as(A, 'select public.answer_double($1, true)', [id])
+  await as(B, `select public.send_message($1, 'suerte')`, [id])
+  expect((await claim())[0].kind).toBe('chat')
+  await as(B, 'select public.resign_game($1)', [id])
+  expect((await claim())[0].kind).toBe('over')
+  await as(A, `select public.drop_push('https://push/a')`)
+  await as(B, 'select public.rematch($1)', [id])
+  expect(await claim()).toEqual([])
 })

@@ -1,26 +1,10 @@
 import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from 'react'
+import Confirm from './Confirm'
 import Share from './Share'
 import { chosenGroup, useT } from './i18n'
 import { call, supabase, type Group } from './supabase'
 
 const openLobby = (group: string) => { chosenGroup.set(group); location.hash = '/' }
-
-/** A button that asks once more before it does something that can't be taken back. */
-function Confirm({ label, ask, onYes }: { label: string; ask: string; onYes: () => Promise<unknown> }) {
-  const t = useT()
-  const [open, setOpen] = useState(false)
-  const [busy, setBusy] = useState(false)
-  if (!open) return <button onClick={() => setOpen(true)}>{label}</button>
-  return (
-    <div className="ask" role="group" aria-label={label}>
-      <p>{ask}</p>
-      <div className="row">
-        <button autoFocus onClick={() => setOpen(false)}>{t('cancel')}</button>
-        <button className="danger" disabled={busy} onClick={async () => { setBusy(true); try { await onYes() } finally { setBusy(false); setOpen(false) } }}>{t('yes')}</button>
-      </div>
-    </div>
-  )
-}
 
 export function NewGroup({ first, reload }: { first?: boolean; reload: () => Promise<unknown> }) {
   const t = useT()
@@ -136,6 +120,8 @@ export function GroupPage({ group, me, reload }: { group: Group; me: string; rel
         </section>
         <section className="tools">
           {mine && <div><p>{t('resetText', group.name)}</p><Confirm label={t('reset')} ask={t('resetAsk', group.name)} onYes={() => act('reset_scores', {}, t('resetDone'))} /></div>}
+          {mine && <div><p>{t(group.seasons ? 'seasonsOn' : 'seasonsOff')}</p>
+            <button onClick={() => act('set_seasons', { monthly: !group.seasons, zone: Intl.DateTimeFormat().resolvedOptions().timeZone })}>{t(group.seasons ? 'seasonsStop' : 'seasonsStart')}</button></div>}
           {mine && <div><p>{t('newLinkText')}</p><Confirm label={t('newLink')} ask={t('newLinkAsk')} onYes={() => act('new_invite_link', {}, t('newLinkDone'))} /></div>}
           <div>
             <Confirm label={t('leave')} ask={t(members.length === 1 ? 'leaveLastAsk' : 'leaveAsk', group.name)}

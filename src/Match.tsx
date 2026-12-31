@@ -1,3 +1,4 @@
+import Confirm from './Confirm'
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import Board from './Board'
 import { applyStep, destinations, diceLeft, diceToPlay, flip, legalSteps, notation, offCount, pips, seenBy, type Board as B, type Opening, type Phase, type Side, type Step } from './engine'
@@ -26,8 +27,34 @@ type Props = {
   /** The winner of the opening roll plays it, or rolls again. */
   onChoose: (again: boolean) => Promise<unknown> | void
   onResign?: () => void
+  matchTo: number
+  score: [number, number]
+  crawford: boolean
+  cube: number
+  cubeOwner: Side | 0
+  mayDouble: boolean
+  onDouble: () => Promise<unknown> | void
+  onAnswer: (take: boolean) => Promise<unknown> | void
+  /** Seconds per turn, and when this turn ends on this device's clock. */
+  seconds: number | null
+  deadline: number | null
+  onTimeUp: () => unknown
+  /** Something a player just said, shown beside their name. */
+  says?: { white?: string; red?: string }
+  chat?: ReactNode
+  tools?: ReactNode
   result?: ReactNode
   notice?: string
+}
+
+/** Time left in a turn. */
+function Clock({ deadline, seconds }: { deadline: number; seconds: number }) {
+  const [, tick] = useState(0)
+  useEffect(() => { const i = setInterval(() => tick(n => n + 1), 500); return () => clearInterval(i) }, [])
+  const left = Math.max(0, Math.min(seconds, Math.ceil((deadline - Date.now()) / 1000)))
+  const pad = (n: number) => String(n).padStart(2, '0')
+  const h = Math.floor(left / 3600)
+  return <span role="timer" className={`clock${left <= 10 ? ' clock-low' : ''}`}>{h ? `${h}:${pad(Math.floor(left / 60) % 60)}:${pad(left % 60)}` : `${Math.floor(left / 60)}:${pad(left % 60)}`}</span>
 }
 
 /** A match on screen, whether the moves come from this device or from the internet. */
@@ -37,10 +64,13 @@ export default function Match(p: Props) {
   const [steps, setSteps] = useState<Step[]>([])
   const [selected, setSelected] = useState<number | null>(null)
   const [busy, setBusy] = useState(false)
-  const [asking, setAsking] = useState(false)
   const phase = p.over ? 'play' : p.phase
   const mine = p.controls.includes(p.turn) && !p.over && phase === 'play'
   const chooses = phase === 'choice' && p.controls.includes(p.turn)
+  const doubling = phase === 'double'
+  const answers = doubling && p.controls.includes(-p.turn as Side)
+  /** Who has to act now, 0 during the opening roll. */
+  const acting = p.over || phase === 'opening' ? 0 : doubling ? -p.turn : p.turn
   const [whiteDie, redDie] = p.opening
   const tie = whiteDie > 0 && whiteDie === redDie
   const unrolled = (side: Side) => phase === 'opening' && (tie || p.opening[side === 1 ? 0 : 1] === 0)
@@ -49,7 +79,7 @@ export default function Match(p: Props) {
   const name = (side: Side) => (side === 1 ? p.names.white : p.names.red)
 
   // A new board from outside replaces whatever was half-played here.
-  const stamp = `${p.turnNo}:${p.dice}:${p.over}:${p.phase}:${p.opening}`
+  const stamp = `${p.turnNo}:${p.dice}:${p.over}:${p.phase}:${p.opening}:${p.cube}`
   const seen = useRef(stamp)
   if (seen.current !== stamp) {
     seen.current = stamp
@@ -86,6 +116,21 @@ export default function Match(p: Props) {
     return () => clearTimeout(timer)
   }, [stuck, stamp])
 
+  // When the time is up, a finished turn is sent as it stands. Otherwise the turn is played automatically.
+  const finished = useRef<Step[] | null>(null)
+  finished.current = done ? steps : null
+  useEffect(() => {
+    if (!p.deadline || p.over) return
+    let timer: ReturnType<typeof setTimeout>
+    const check = () => {
+      if (finished.current) run(() => latest.current.onPlay(finished.current!))
+      else latest.current.onTimeUp()
+      timer = setTimeout(check, 4000)
+    }
+    timer = setTimeout(check, Math.max(0, p.deadline - Date.now()))
+    return () => clearTimeout(timer)
+  }, [p.deadline, p.over])
+
   const first = useRef(true)
   useEffect(() => {
     if (first.current) { first.current = false; return }
@@ -115,6 +160,7 @@ export default function Match(p: Props) {
     : []
 
   const openingStatus = () => {
+    if (doubling) return answers ? t('doubleAsk', name(p.turn), p.cube * 2, p.cube) : t('doubleWait', name(-p.turn as Side))
     if (phase === 'choice') return chooses ? (p.controls.length > 1 ? t('starts', name(p.turn)) : t('youStart')) : t('choosing', name(p.turn))
     if (tie) return t('tie', whiteDie)
     if (opens) return p.controls.length > 1 ? t('rollOneFor', name(opens)) : t('rollOne')
@@ -126,14 +172,19 @@ export default function Match(p: Props) {
       : t(p.dice ? 'plays' : 'rolls', name(p.turn)))
 
   const other = -p.viewer as Side
+  const goal = p.matchTo > 1
   const strip = (side: Side) => {
     const b = side === p.turn ? now : flip(now)
     const here = p.online?.[side === 1 ? 'white' : 'red']
     return (
-      <div className={`strip${(phase === 'opening' ? unrolled(side) : side === p.turn) && !p.over ? ' strip-on' : ''}`}>
+      <div className={`strip${(phase === 'opening' ? unrolled(side) : side === acting) ? ' strip-on' : ''}`}>
         <i className={`chip chip-${side === 1 ? 'white' : 'red'}`} aria-hidden />
         <strong>{name(side)}</strong>
+        {goal && <span className="score">{p.score[side === 1 ? 0 : 1]}<small>/{p.matchTo}</small></span>}
+        {p.cube > 1 && (p.cubeOwner === side || p.cubeOwner === 0) && <span className="cube" title={t('cube')}>{p.cube}</span>}
         {here !== undefined && <span className={here ? 'here' : 'away'}>{t(here ? 'online' : 'offline')}</span>}
+        {p.says?.[side === 1 ? 'white' : 'red'] && <span className="says">{p.says[side === 1 ? 'white' : 'red']}</span>}
+        {p.deadline && p.seconds && (acting === side || unrolled(side)) && <Clock deadline={p.deadline} seconds={p.seconds} />}
         <span className="pips">{t('pips', pips(b))}{offCount(b) > 0 && `, ${offCount(b)} ${t('off')}`}</span>
       </div>
     )
@@ -144,7 +195,7 @@ export default function Match(p: Props) {
       <div className="table">
         {strip(other)}
         <Board board={shown} viewer={p.viewer} dice={dice}
-          opening={phase === 'play' ? undefined : p.viewer === 1 ? { mine: whiteDie, theirs: redDie } : { mine: redDie, theirs: whiteDie }} diceSide={p.turn} diceKey={`${p.turnNo}:${p.dice}`}
+          opening={phase === 'play' || doubling ? undefined : p.viewer === 1 ? { mine: whiteDie, theirs: redDie } : { mine: redDie, theirs: whiteDie }} diceSide={p.turn} diceKey={`${p.turnNo}:${p.dice}`}
           mover={mine && p.dice && !busy ? (me ? 'me' : 'them') : null}
           sources={sources} selected={selected} targets={targets} onSelect={setSelected} onMove={step} />
         {strip(p.viewer)}
@@ -154,6 +205,9 @@ export default function Match(p: Props) {
             {opens && <button className="primary" disabled={busy} onClick={() => run(p.onRoll)}>{t('roll')}</button>}
             {chooses && <button disabled={busy} onClick={() => run(() => p.onChoose(true))}>{t('rollAgain')}</button>}
             {chooses && <button className="primary" disabled={busy} onClick={() => run(() => p.onChoose(false))}>{t('keepRoll', [...p.opening].sort((a, b) => b - a).join('-'))}</button>}
+            {answers && <button disabled={busy} onClick={() => run(() => p.onAnswer(false))}>{t('dropDouble')}</button>}
+            {answers && <button className="primary" disabled={busy} onClick={() => run(() => p.onAnswer(true))}>{t('takeDouble', p.cube * 2)}</button>}
+            {mine && !p.dice && p.mayDouble && <button disabled={busy} onClick={() => run(p.onDouble)}>{t('double', p.cube * 2)}</button>}
             {mine && !p.dice && <button className="primary" disabled={busy} onClick={() => run(p.onRoll)}>{t('roll')}</button>}
             {steps.length > 0 && <button disabled={busy} onClick={() => { setSteps([]); setSelected(null) }}>{t('undo')}</button>}
             {done && <button className="primary" disabled={busy} onClick={() => run(() => p.onPlay(steps))}>{t('done')}</button>}
@@ -161,6 +215,8 @@ export default function Match(p: Props) {
         )}
       </div>
       <aside>
+        {p.crawford && !p.over && <p className="quiet">{t('crawford')}</p>}
+        {p.chat}
         <h2>{t('moves')}</h2>
         {p.history.length ? (
           <ol className="log">
@@ -176,17 +232,9 @@ export default function Match(p: Props) {
         ) : <p className="quiet">{t('noMovesYet')}</p>}
         <div className="row">
           <button className="plain" aria-pressed={soundOn === 'on'} onClick={() => sound.set(soundOn === 'on' ? 'off' : 'on')}>{t('sound')}: {soundOn === 'on' ? 'on' : 'off'}</button>
-          {p.onResign && !p.over && !asking && <button className="plain" onClick={() => setAsking(true)}>{t('resign')}</button>}
+          {p.onResign && !p.over && <Confirm plain label={t('resign')} ask={t('resignAsk')} onYes={p.onResign} />}
+          {!p.over && p.tools}
         </div>
-        {asking && !p.over && (
-          <div className="ask">
-            <p>{t('resignAsk')}</p>
-            <div className="row">
-              <button onClick={() => setAsking(false)}>{t('keepPlaying')}</button>
-              <button className="primary" onClick={() => { setAsking(false); p.onResign!() }}>{t('resign')}</button>
-            </div>
-          </div>
-        )}
       </aside>
     </div>
   )
