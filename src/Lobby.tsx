@@ -1,23 +1,24 @@
 import { useCallback, useEffect, useState } from 'react'
-import { useT } from './i18n'
-import { call, supabase, type GameRow, type Score } from './supabase'
+import { chosenGroup, useT } from './i18n'
+import { call, supabase, type GameRow, type Group, type Score } from './supabase'
 
-export default function Lobby({ me, names }: { me: string; names: (id: string | null) => string }) {
+export default function Lobby({ me, names, group, groups }: { me: string; names: (id: string | null) => string; group: Group; groups: Group[] }) {
   const t = useT()
-  const [games, setGames] = useState<GameRow[]>()
+  const [all, setAll] = useState<GameRow[]>()
   const [scores, setScores] = useState<Score[]>([])
   const [error, setError] = useState(false)
 
   const load = useCallback(async () => {
     const [g, s] = await Promise.all([
-      supabase.from('games').select('*').in('status', ['waiting', 'active']).order('updated_at', { ascending: false }).limit(60),
-      supabase.from('leaderboard').select('*').order('points', { ascending: false }).order('losses').limit(100),
+      supabase.from('games').select('*').in('status', ['waiting', 'active']).order('updated_at', { ascending: false }).limit(200),
+      supabase.from('leaderboard').select('*').eq('group_id', group.id).order('points', { ascending: false }).order('losses').limit(100),
     ])
     setError(Boolean(g.error || s.error))
-    if (g.data) setGames(g.data as GameRow[])
+    if (g.data) setAll(g.data as GameRow[])
     if (s.data) setScores((s.data as Score[]).filter(r => r.wins + r.losses > 0))
-  }, [])
+  }, [group.id])
 
+  useEffect(() => { setScores([]) }, [group.id])
   useEffect(() => {
     call('close_idle_games').catch(() => {}).then(load)
     // Many moves can arrive together; one refresh is enough for all of them.
@@ -36,6 +37,7 @@ export default function Lobby({ me, names }: { me: string; names: (id: string | 
   const act = async (f: () => Promise<string>) => {
     try { location.hash = `/game/${await f()}` } catch { setError(true); load() }
   }
+  const games = all?.filter(g => g.group_id === group.id)
   const isMine = (g: GameRow) => [g.white, g.black, g.created_by, g.invited].includes(me)
   const mine = games?.filter(isMine) ?? []
   const waiting = games?.filter(g => !isMine(g) && g.status === 'waiting' && !g.invited) ?? []
@@ -44,11 +46,20 @@ export default function Lobby({ me, names }: { me: string; names: (id: string | 
     ? g.opening[0] === g.opening[1] || g.opening[g.white === me ? 0 : 1] === 0
     : (g.turn === 1 ? g.white : g.black) === me)
   const asksMe = (g: GameRow) => g.status === 'waiting' && g.invited === me
+  const needsMe = (id: string) => all?.filter(g => g.group_id === id && isMine(g) && (myTurn(g) || asksMe(g))).length ?? 0
 
   return (
+    <>
+    <nav className="groups" aria-label="Tablero">
+      {groups.map(g => {
+        const n = g.id === group.id ? 0 : needsMe(g.id)
+        return <button key={g.id} aria-pressed={g.id === group.id} onClick={() => chosenGroup.set(g.id)}>{g.name}{n > 0 && <b title={t('yourTurn')}>{n}</b>}</button>
+      })}
+      <a href="#/new-group">{t('newGroup')}</a>
+    </nav>
     <div className="lobby">
       <section>
-        <div className="head"><h2>{t('yourGames')}</h2><button className="primary" onClick={() => act(() => call<string>('create_game'))}>{t('newGame')}</button></div>
+        <div className="head"><h2>{t('yourGames')}</h2><button className="primary" onClick={() => act(() => call<string>('create_game', { grp: group.id }))}>{t('newGame')}</button></div>
         {error && <p className="error" role="alert">{t('error')}</p>}
         {games && !mine.length && <p className="quiet">{t('noGames')}</p>}
         <ul className="games">
@@ -82,7 +93,9 @@ export default function Lobby({ me, names }: { me: string; names: (id: string | 
         </>}
         <p className="local"><a href="#/local">{t('local')}</a> <span className="quiet">{t('localHint')}</span></p>
       </section>
-      <section className="scores">
+      <section className="side">
+      <a className="button invite" href={`#/group/${group.id}`}>{t('invitePeople')}</a>
+      <div className="scores">
         <h2>{t('scores')}</h2>
         {scores.length ? (
           <table>
@@ -90,7 +103,9 @@ export default function Lobby({ me, names }: { me: string; names: (id: string | 
             <tbody>{scores.map(r => <tr key={r.id} className={r.id === me ? 'me' : ''}><td>{r.name}</td><td><strong>{r.points}</strong></td><td>{r.wins}–{r.losses}</td><td>{r.gammons}</td></tr>)}</tbody>
           </table>
         ) : <p className="quiet">{t('noScores')}</p>}
+      </div>
       </section>
     </div>
+    </>
   )
 }

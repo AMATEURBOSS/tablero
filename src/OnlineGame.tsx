@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import Match from './Match'
+import Share from './Share'
 import type { Side, Step } from './engine'
-import { useT } from './i18n'
+import { chosenGroup, useT } from './i18n'
 import { call, supabase, type GameRow, type MoveRow } from './supabase'
 
 export default function OnlineGame({ id, me, names }: { id: string; me: string; names: (id: string | null) => string }) {
@@ -11,7 +12,7 @@ export default function OnlineGame({ id, me, names }: { id: string; me: string; 
   const [here, setHere] = useState<Set<string>>(new Set())
   const [live, setLive] = useState(true)
   const [error, setError] = useState('')
-  const [copied, setCopied] = useState(false)
+  const [invite, setInvite] = useState<{ host: string; group: string } | null>(null)
   const newest = useRef('')
 
   const accept = useCallback((row: GameRow) => {
@@ -28,7 +29,11 @@ export default function OnlineGame({ id, me, names }: { id: string; me: string; 
     if (game.error || log.error) return setLive(false)
     setMoves(old => (log.data.length >= old.length ? (log.data as MoveRow[]) : old))
     if (game.data) accept(game.data as GameRow)
-    else setG(null)
+    else {
+      // Not visible: perhaps an invitation into a group this player isn't in yet.
+      setInvite(await call<typeof invite>('game_invite', { gid: id }).catch(() => null))
+      setG(null)
+    }
   }, [id, accept])
 
   useEffect(() => {
@@ -57,6 +62,9 @@ export default function OnlineGame({ id, me, names }: { id: string; me: string; 
     }
   }, [id, me, load])
 
+  // Going back leads to the lobby of the group this game belongs to.
+  useEffect(() => { if (g?.group_id) chosenGroup.set(g.group_id) }, [g?.group_id])
+
   const act = async (f: () => Promise<unknown>) => {
     setError('')
     try { await f() } catch (e) { setError(/cannot_join/.test((e as Error).message) ? t('cannotJoin') : t('error')) }
@@ -65,11 +73,20 @@ export default function OnlineGame({ id, me, names }: { id: string; me: string; 
   const go = (gid: string) => { location.hash = `/game/${gid}` }
 
   if (g === undefined) return <p className="note">{live ? t('loading') : t('reconnect')}</p>
+  const join = () => act(() => call('join_game', { gid: id, open_roll: true }))
+  if (g === null && invite)
+    return (
+      <div className="note">
+        <h2>{t('invitesYou', invite.host)}</h2>
+        <p>{t('alsoJoins', invite.group)}</p>
+        <button className="primary" onClick={join}>{t('join')}</button>
+        {error && <p className="error" role="alert">{error}</p>}
+      </div>
+    )
   if (g === null || g.status === 'expired')
     return <div className="note"><p>{t(g ? 'expired' : 'notFound')}</p><a className="button primary" href="#/">{t('lobby')}</a></div>
 
   if (g.status === 'waiting') {
-    const url = location.href
     const host = g.created_by === me
     const canJoin = !host && (!g.invited || g.invited === me)
     return (
@@ -78,11 +95,8 @@ export default function OnlineGame({ id, me, names }: { id: string; me: string; 
           <>
             <h2>{g.invited ? t('waitingFor', names(g.invited)) : t('inviteTitle')}</h2>
             {!g.invited && <p>{t('inviteText')}</p>}
-            {!g.invited && <input readOnly value={url} aria-label={t('copy')} onFocus={e => e.target.select()} />}
+            {!g.invited && <Share url={location.href} text={t('shareText')} />}
             <div className="row">
-              {!g.invited && (typeof navigator.share === 'function' && matchMedia('(pointer: coarse)').matches
-                ? <button className="primary" onClick={() => navigator.share({ text: t('shareText'), url }).catch(() => {})}>{t('share')}</button>
-                : <button className="primary" onClick={() => navigator.clipboard.writeText(url).then(() => setCopied(true), () => {})}>{t(copied ? 'copied' : 'copy')}</button>)}
               <button onClick={() => act(() => call('cancel_game', { gid: id })).then(() => { location.hash = '/' })}>{t('cancel')}</button>
             </div>
           </>
@@ -90,7 +104,7 @@ export default function OnlineGame({ id, me, names }: { id: string; me: string; 
           <>
             <h2>{t('waitingFor', canJoin ? t('player') : names(g.invited))}</h2>
             <p>{names(g.created_by)}</p>
-            {canJoin && <button className="primary" onClick={() => act(() => call('join_game', { gid: id, open_roll: true }))}>{t('join')}</button>}
+            {canJoin && <button className="primary" onClick={join}>{t('join')}</button>}
           </>
         )}
         {error && <p className="error" role="alert">{error}</p>}

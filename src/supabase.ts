@@ -8,8 +8,10 @@ export const supabase = createClient(SUPABASE_URL || 'http://localhost', SUPABAS
 })
 
 export type Profile = { id: string; name: string }
+export type Group = { id: string; name: string; owner: string | null; invite_code: string }
 export type GameRow = {
   id: string
+  group_id: string
   status: 'waiting' | 'active' | 'finished' | 'expired'
   created_by: string
   invited: string | null

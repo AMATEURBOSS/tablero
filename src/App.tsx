@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { Session } from '@supabase/supabase-js'
+import { GroupPage, JoinGroup, NewGroup } from './Groups'
 import LocalGame from './LocalGame'
 import Lobby from './Lobby'
 import OnlineGame from './OnlineGame'
 import SignIn from './SignIn'
-import { lang, useT } from './i18n'
-import { ready, supabase, type Profile } from './supabase'
+import { chosenGroup, lang, useT } from './i18n'
+import { ready, supabase, type Group, type Profile } from './supabase'
 
 const preview = import.meta.env.MODE === 'demo'
 const useHash = () => {
@@ -24,6 +25,8 @@ export default function App() {
   const hash = useHash()
   const [session, setSession] = useState<Session | null | undefined>(ready ? undefined : null)
   const [people, setPeople] = useState<Map<string, string>>(new Map())
+  const [groups, setGroups] = useState<Group[]>()
+  const chosen = chosenGroup.use()
   const asked = useRef(new Set<string>())
 
   useEffect(() => { document.documentElement.lang = l }, [l])
@@ -37,7 +40,13 @@ export default function App() {
     const { data } = await supabase.from('profiles').select('id, name')
     if (data) setPeople(new Map((data as Profile[]).map(p => [p.id, p.name])))
   }, [])
-  useEffect(() => { if (me) loadPeople() }, [me, loadPeople])
+  const loadGroups = useCallback(async () => {
+    const { data } = await supabase.from('groups').select('id, name, owner, invite_code').order('created_at')
+    if (data) setGroups(data as Group[])
+    await loadPeople()
+  }, [loadPeople])
+  // Joining a game can add a group, so look again whenever the page changes.
+  useEffect(() => { if (me) loadGroups(); else setGroups(undefined) }, [me, hash, loadGroups])
   const names = (id: string | null) => {
     if (!id) return t('player')
     const n = people.get(id)
@@ -47,6 +56,9 @@ export default function App() {
   }
 
   const game = hash.match(/^#\/game\/([0-9a-f-]{36})$/)?.[1]
+  const code = hash.match(/^#\/join\/([0-9a-z]+)$/)?.[1]
+  const page = groups?.find(g => hash === `#/group/${g.id}`)
+  const group = groups?.find(g => g.id === chosen) ?? groups?.[0]
   const local = hash === '#/local' || preview
   return (
     <>
@@ -63,7 +75,11 @@ export default function App() {
           : session === undefined ? <p className="note">{t('loading')}</p>
           : !me ? <SignIn />
           : game ? <OnlineGame key={game} id={game} me={me} names={names} />
-          : <Lobby me={me} names={names} />}
+          : code ? <JoinGroup key={code} code={code} reload={loadGroups} />
+          : !groups ? <p className="note">{t('loading')}</p>
+          : !group || hash === '#/new-group' ? <NewGroup first={!group} reload={loadGroups} />
+          : page ? <GroupPage key={page.id} group={page} me={me} reload={loadGroups} />
+          : <Lobby me={me} names={names} group={group} groups={groups} />}
       </main>
     </>
   )

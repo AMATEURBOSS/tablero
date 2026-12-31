@@ -40,6 +40,9 @@ beforeAll(async () => {
   await db.exec(sql)
   await db.exec(sql) // safe to run twice
   await db.exec(`insert into auth.users values ('${A}', 'a@x.com', '{"name":"Ana"}'), ('${B}', 'beto@x.com', '{}')`)
+  const [{ invite_code: code }] = await as(C, 'select * from public.groups') // made for the player who was already there
+  await as(A, 'select public.join_group($1)', [code])
+  await as(B, 'select public.join_group($1)', [code])
 })
 
 test('new accounts get a profile', async () => {
@@ -135,6 +138,66 @@ test('opening roll: one die each, ties again, then the winner chooses', async ()
     expect((await game(id)).turn).toBe(-g.turn)
   }
   expect(Math.min(...Object.values(seen))).toBeGreaterThan(0)
+}, 60000)
+
+test('groups: private, joined by link, run by their owner', async () => {
+  const D = '00000000-0000-0000-0000-00000000000d', E = '00000000-0000-0000-0000-00000000000e'
+  await db.exec(`insert into auth.users values ('${D}', 'dora@x.com', '{}'), ('${E}', 'eva@x.com', '{}')`)
+  const names = async (id: string) => (await as(id, 'select name from public.profiles order by name')).map(r => r.name)
+  const rows = async (id: string, t: string) => (await as(id, `select * from public.${t}`)).length
+  // A newcomer sees nobody and nothing.
+  expect(await names(D)).toEqual(['dora'])
+  for (const t of ['games', 'moves', 'groups', 'group_members', 'leaderboard']) expect([t, await rows(D, t)]).toEqual([t, 0])
+  expect(await names(A)).not.toContain('dora')
+
+  const [{ create_group: grp }] = await as(D, `select public.create_group('Work')`)
+  const invite = async () => (await as(D, 'select invite_code from public.groups where id = $1', [grp]))[0].invite_code
+  const code = await invite()
+  expect((await as(E, 'select public.group_invite($1) i', [code]))[0].i).toMatchObject({ name: 'Work', owner: 'dora', member: false })
+  await expect(as(E, `select public.join_group('nope')`)).rejects.toThrow('not_found')
+  await expect(as(E, 'select public.create_game($1)', [grp])).rejects.toThrow('not_found')
+  await as(E, 'select public.join_group($1)', [code])
+  await as(A, 'select public.join_group($1)', [code]) // Ana is now in both groups
+  expect(await names(E)).toEqual(['Ana', 'dora', 'eva'])
+  expect(await names(A)).toEqual(['Ana', 'beto', 'dora', 'early', 'eva'])
+  expect(await names(B)).toEqual(['Ana', 'beto', 'early']) // Beto doesn't learn about Ana's other group
+
+  // Games and scores stay in their group.
+  const [{ create_game: id }] = await as(D, 'select public.create_game($1)', [grp])
+  await as(E, 'select public.join_game($1, true)', [id])
+  await as(E, 'select public.resign_game($1)', [id])
+  const score = async (who: string, viewer: string) => (await as(viewer, 'select points from public.leaderboard where group_id = $1 and id = $2', [grp, who]))[0]?.points
+  expect([await score(D, A), await score(D, B)]).toEqual([1, undefined])
+  expect(await as(B, 'select id from public.games where id = $1', [id])).toEqual([])
+
+  // Only the owner manages the group.
+  for (const q of [`reset_scores('${grp}')`, `new_invite_link('${grp}')`, `rename_group('${grp}', 'x')`, `remove_member('${grp}', '${D}')`])
+    await expect(as(E, `select public.${q}`)).rejects.toThrow('not_owner')
+  await expect(as(D, `update public.groups set owner = '${D}'`)).rejects.toThrow()
+  await expect(as(E, `insert into public.group_members values ('${grp}', '${E}')`)).rejects.toThrow()
+  await expect(as(D, `select public.bg_own('${grp}')`)).rejects.toThrow()
+  await as(D, 'select public.reset_scores($1)', [grp])
+  expect(await score(D, A)).toBe(0)
+  expect((await game(id)).winner).toBe(D) // the game itself is kept
+
+  // Removing someone also retires the old link.
+  await as(D, 'select public.remove_member($1, $2)', [grp, A])
+  await expect(as(A, 'select public.join_group($1)', [code])).rejects.toThrow('not_found')
+  expect(await names(A)).toEqual(['Ana', 'beto', 'early'])
+  expect(await as(A, 'select id from public.games where id = $1', [id])).toEqual([])
+
+  // A game link lets a newcomer in, and brings them into the group.
+  const [{ create_game: id2 }] = await as(D, 'select public.create_game($1)', [grp])
+  expect((await as(B, 'select public.game_invite($1) i', [id2]))[0].i).toEqual({ host: 'dora', group: 'Work' })
+  await as(B, 'select public.join_game($1, true)', [id2])
+  expect(await names(B)).toContain('eva')
+
+  // The owner leaves: the group goes on. The last one leaves: it is gone.
+  await as(D, 'select public.leave_group($1)', [grp])
+  expect((await db.query<any>('select owner from public.groups where id = $1', [grp])).rows[0].owner).toBe(E)
+  await as(E, 'select public.leave_group($1)', [grp])
+  await as(B, 'select public.leave_group($1)', [grp])
+  expect((await db.query('select 1 from public.groups where id = $1', [grp])).rows).toEqual([])
 }, 60000)
 
 test('server and app agree on what is legal, over thousands of random turns', async () => {

@@ -6,7 +6,8 @@ import { ready, supabase } from './supabase'
 
 export default function SignIn() {
   const t = useT()
-  const [isNew, setNew] = useState(false)
+  const invited = /^#\/(join|game)\//.test(location.hash)
+  const [isNew, setNew] = useState(invited)
   const [busy, setBusy] = useState(false)
   const [message, setMessage] = useState('')
   const submit = async (e: FormEvent<HTMLFormElement>) => {
@@ -29,6 +30,7 @@ export default function SignIn() {
       <div className="welcome-form">
         <h1>Tablero</h1>
         <p className="tagline">{t('tagline')}</p>
+        {invited && <p className="setup">{t('invited')}</p>}
         {ready ? (
           <form onSubmit={submit}>
             {isNew && <label>{t('name')}<input name="name" required maxLength={24} autoComplete="nickname" /></label>}

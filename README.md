@@ -33,6 +33,7 @@ The game appears at `https://YOUR-USERNAME.github.io/tablero/` a minute or two l
 | `src/Board.tsx` | Draws the board and handles taps and drags |
 | `src/Match.tsx` | One match: turns, undo, move list |
 | `src/OnlineGame.tsx`, `src/Lobby.tsx` | Online play, invitations and scores |
+| `src/Groups.tsx`, `src/Share.tsx` | Groups, invite links and WhatsApp sharing |
 | `src/styles.css` | Colours and layout. The palette is at the top |
 | `src/i18n.ts` | Every word, in English and Spanish |
 | `supabase/schema.sql` | Accounts, games and scores. Rolls the dice and checks every move |
@@ -41,6 +42,7 @@ The game appears at `https://YOUR-USERNAME.github.io/tablero/` a minute or two l
 
 - Every move is saved. A game nobody touches for 7 days ends with no score. To change that, edit `close_idle_games` in `supabase/schema.sql` and run the file again.
 - To start, each player rolls one die. A tie is rolled again. The higher one goes first and either plays those two dice or rolls both again.
+- Players see only the people, games and scores of the groups they are in. Whoever creates a group owns it, and can reset its scores, remove players and replace the invite link.
 - Scoring: 1 point for a win, 2 for a gammon, 3 for a backgammon. There is no doubling cube.
 - On the free plan, Supabase pauses a project after about a week without use. Open the Supabase dashboard and restore it; nothing is lost.
 - Someone forgot their password? In the SQL Editor:
