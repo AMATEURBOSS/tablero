@@ -16,11 +16,13 @@ export default function Lobby({ me, names, group, groups }: { me: string; names:
   const [options, setOptions] = useState<Options | null>(null)
   const timeLabel = useTimeLabel()
 
+  // A group that was never reset has no date here (it is stored as minus infinity).
+  const since = Number.isNaN(Date.parse(group.score_from)) ? '1970-01-01' : group.score_from
   const load = useCallback(async () => {
     const [g, s, f, h, c] = await Promise.all([
       supabase.from('games').select('*').in('status', ['waiting', 'active']).order('updated_at', { ascending: false }).limit(200),
       supabase.from('leaderboard').select('*').eq('group_id', group.id).order('points', { ascending: false }).order('losses').limit(100),
-      supabase.from('games').select('*').eq('group_id', group.id).eq('status', 'finished').order('updated_at', { ascending: false }).limit(8),
+      supabase.from('games').select('*').eq('group_id', group.id).eq('status', 'finished').gt('updated_at', since).order('updated_at', { ascending: false }).limit(8),
       supabase.from('head_to_head').select('them, wins, losses, points_for, points_against').eq('group_id', group.id).eq('me', me),
       supabase.from('champions').select('month, winner, points').eq('group_id', group.id).order('month', { ascending: false }).limit(12),
     ])
@@ -30,7 +32,7 @@ export default function Lobby({ me, names, group, groups }: { me: string; names:
     if (c.data) setChampions(c.data as Champion[])
     if (g.data) setAll(g.data as GameRow[])
     if (s.data) setScores((s.data as Score[]).filter(r => r.wins + r.losses > 0))
-  }, [group.id, me])
+  }, [group.id, since, me])
 
   useEffect(() => { setScores([]); setFinished([]); setRecords([]); setChampions([]) }, [group.id])
   useEffect(() => {

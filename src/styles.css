@@ -138,7 +138,7 @@ legend { font-weight: 650; padding: 0; margin-bottom: 8px; }
 .choices input:focus-visible + span, .boards input:focus-visible + span { outline: 3px solid var(--main); outline-offset: 2px; }
 .check { display: flex; align-items: flex-start; gap: 12px; cursor: pointer; }
 .check small { display: block; }
-.boards { display: grid; grid-template-columns: repeat(auto-fit, minmax(max(124px, calc(25% - 8px)), 1fr)); gap: 8px; }
+.boards { display: grid; grid-template-columns: repeat(auto-fit, minmax(max(116px, calc(25% - 8px)), 1fr)); gap: 8px; }
 .boards span { flex-direction: column; gap: 8px; padding: 10px; font-weight: 600; background: var(--wall); color: var(--ink); border-color: transparent; }
 .boards input:checked + span { border-color: var(--ink); }
 .swatch { display: flex; align-items: flex-end; justify-content: center; gap: 3px; width: 100%; height: 48px; background: var(--field); border: 4px solid var(--wood2); border-radius: 8px; padding-bottom: 5px; }
@@ -146,7 +146,7 @@ legend { font-weight: 650; padding: 0; margin-bottom: 8px; }
 .swatch i + i { border-bottom-color: var(--pb); }
 .swatch b { width: 17px; height: 17px; border-radius: 50%; background: var(--l2); border: 3px solid var(--l-mark); }
 .swatch b + b { background: var(--d2); border-color: var(--d-mark); }
-.setup-form { margin-top: 3vh; max-width: 560px; justify-items: stretch; }
+.note.setup-form { margin-top: 3vh; max-width: 560px; justify-items: stretch; }
 .new-game { background: var(--paper); border-radius: 18px; padding: 20px; margin-bottom: 14px; }
 
 /* Score, cube, clock, chat */

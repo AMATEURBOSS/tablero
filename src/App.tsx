@@ -57,7 +57,7 @@ export default function App() {
     if (data) setPeople(new Map((data as Profile[]).map(p => [p.id, p.name])))
   }, [])
   const loadGroups = useCallback(async () => {
-    const { data } = await supabase.from('groups').select('id, name, owner, invite_code, seasons').order('created_at')
+    const { data } = await supabase.from('groups').select('id, name, owner, invite_code, score_from, seasons').order('created_at')
     if (data) setGroups(data as Group[])
     await loadPeople()
   }, [loadPeople])

@@ -271,15 +271,16 @@ left join public.games g on g.group_id = gr.id and g.status = 'finished' and g.w
   and (not gr.seasons or g.updated_at >= date_trunc('month', now() at time zone gr.time_zone) at time zone gr.time_zone)
 group by gr.id, p.id, p.name;
 
--- Each player against each other player, all time.
+-- Each player against each other player, since the group's last reset.
 create or replace view public.head_to_head with (security_invoker = on) as
 select g.group_id, x.me, x.them,
   count(*) filter (where g.winner = x.me)::int as wins,
   count(*) filter (where g.winner = x.them)::int as losses,
   coalesce(sum(g.points) filter (where g.winner = x.me), 0)::int as points_for,
   coalesce(sum(g.points) filter (where g.winner = x.them), 0)::int as points_against
-from public.games g cross join lateral (values (g.white, g.black), (g.black, g.white)) x (me, them)
-where g.status = 'finished' and g.winner is not null
+from public.games g join public.groups gr on gr.id = g.group_id
+cross join lateral (values (g.white, g.black), (g.black, g.white)) x (me, them)
+where g.status = 'finished' and g.winner is not null and g.updated_at > gr.score_from
 group by g.group_id, x.me, x.them;
 
 -- The champion of each past month, for groups that play seasons.

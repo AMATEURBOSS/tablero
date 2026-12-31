@@ -176,7 +176,10 @@ test('groups: private, joined by link, run by their owner', async () => {
   await expect(as(D, `update public.groups set owner = '${D}'`)).rejects.toThrow()
   await expect(as(E, `insert into public.group_members values ('${grp}', '${E}')`)).rejects.toThrow()
   await expect(as(D, `select public.bg_own('${grp}')`)).rejects.toThrow()
+  const versus = async () => (await as(D, 'select wins from public.head_to_head where group_id = $1 and me = $2', [grp, D])).map(r => r.wins)
+  expect(await versus()).toEqual([1])
   await as(D, 'select public.reset_scores($1)', [grp])
+  expect(await versus()).toEqual([])
   expect(await score(D, A)).toBe(0)
   expect((await game(id)).winner).toBe(D) // the game itself is kept
 
