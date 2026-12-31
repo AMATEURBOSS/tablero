@@ -65,7 +65,7 @@ export default function LocalGame({ home = true }: { home?: boolean }) {
   const winner = g.winner === 1 ? names.white : names.red
   return (
     <Match board={g.board} turn={g.turn} dice={g.dice} phase={g.phase} opening={g.opening} turnNo={g.history.length} over={g.winner !== 0} viewer={1} controls={level ? [1] : [1, -1]}
-      names={names} history={g.history} matchTo={matchTo} score={g.score} crawford={g.crawford && cube} cube={g.cube} cubeOwner={g.cubeOwner} mayDouble={canDouble(g, cube)}
+      names={names} history={g.history} matchTo={matchTo} score={g.score} crawford={g.crawford && cube} cubeOn={cube} cube={g.cube} cubeOwner={g.cubeOwner} mayDouble={canDouble(g, cube)}
       seconds={seconds} deadline={seconds ? g.turnStarted + seconds * 1000 : null} onTimeUp={() => save(timeUp(g))}
       onRoll={() => save(roll(g))} onChoose={again => save(choose(g, again))} onPlay={steps => save(playSteps(g, steps))}
       onDouble={() => save(offer(g))} onAnswer={take => save(answer(g, take))}

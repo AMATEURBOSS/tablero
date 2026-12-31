@@ -30,6 +30,7 @@ type Props = {
   matchTo: number
   score: [number, number]
   crawford: boolean
+  cubeOn: boolean
   cube: number
   cubeOwner: Side | 0
   mayDouble: boolean
@@ -71,6 +72,16 @@ export default function Match(p: Props) {
   const answers = doubling && p.controls.includes(-p.turn as Side)
   /** Who has to act now, 0 during the opening roll. */
   const acting = p.over || phase === 'opening' ? 0 : doubling ? -p.turn : p.turn
+  /** The one side this person plays, or 0 when two people share the screen or someone is watching. */
+  const playing = p.controls.length === 1 ? p.controls[0] : 0
+  // The turn in which a double was just taken, to say so until the dice are rolled.
+  const [taken, setTaken] = useState(-1)
+  const stakes = useRef(p.cube)
+  useEffect(() => {
+    if (p.cube > stakes.current) setTaken(p.turnNo)
+    stakes.current = p.cube
+  }, [p.cube, p.turnNo])
+  const justTaken = taken === p.turnNo && phase === 'play' && !p.dice && !p.over
   const [whiteDie, redDie] = p.opening
   const tie = whiteDie > 0 && whiteDie === redDie
   const unrolled = (side: Side) => phase === 'opening' && (tie || p.opening[side === 1 ? 0 : 1] === 0)
@@ -167,10 +178,18 @@ export default function Match(p: Props) {
     return t('waitRoll', name(unrolled(1) ? 1 : -1))
   }
   const status = p.notice
+    || (justTaken ? t('doubleTaken') + ' ' + (mine && playing ? t('rolling') : t('rolls', name(p.turn))) : '')
     || (phase !== 'play' ? openingStatus() : stuck ? t('noMoves')
       : mine ? (p.dice ? (done ? '' : p.controls.length > 1 ? t('theirTurn', name(p.turn)) : t('play')) : p.controls.length > 1 ? t('rolls', name(p.turn)) : t('rolling'))
       : t(p.dice ? 'plays' : 'rolls', name(p.turn)))
 
+  const cubeNote = () => {
+    if (!p.cubeOn || p.over || p.crawford) return ''
+    if (doubling) return answers && playing ? t('cubeIfTaken', name(p.turn)) : t('cubeWaits')
+    if (p.cube >= 64) return t('cubeTop')
+    if (p.cubeOwner === 0) return t('cubeOpen', p.cube)
+    return p.cubeOwner === playing ? t('cubeYours', p.cube) : t('cubeTheirs', name(p.cubeOwner), p.cube)
+  }
   const other = -p.viewer as Side
   const goal = p.matchTo > 1
   const strip = (side: Side) => {
@@ -196,6 +215,7 @@ export default function Match(p: Props) {
         {strip(other)}
         <Board board={shown} viewer={p.viewer} dice={dice}
           opening={phase === 'play' || doubling ? undefined : p.viewer === 1 ? { mine: whiteDie, theirs: redDie } : { mine: redDie, theirs: whiteDie }} diceSide={p.turn} diceKey={`${p.turnNo}:${p.dice}`}
+          cube={p.cubeOn && !p.crawford ? { value: p.cube, owner: p.cubeOwner === 0 ? null : p.cubeOwner === p.viewer ? 'me' : 'them' } : undefined}
           mover={mine && p.dice && !busy ? (me ? 'me' : 'them') : null}
           sources={sources} selected={selected} targets={targets} onSelect={setSelected} onMove={step} />
         {strip(p.viewer)}
@@ -213,6 +233,7 @@ export default function Match(p: Props) {
             {done && <button className="primary" disabled={busy} onClick={() => run(() => p.onPlay(steps))}>{t('done')}</button>}
           </div>
         )}
+        {cubeNote() && <p className="cube-note">{cubeNote()}</p>}
       </div>
       <aside>
         {p.crawford && !p.over && <p className="quiet">{t('crawford')}</p>}

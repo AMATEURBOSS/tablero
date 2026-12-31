@@ -26,6 +26,7 @@ export type GameRow = {
   match_to: number
   score: [number, number]
   cube_on: boolean
+  cube_free: boolean
   cube: number
   cube_owner: Side | 0
   crawford: boolean

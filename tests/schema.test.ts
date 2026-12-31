@@ -277,6 +277,34 @@ test('doubling cube', async () => {
   expect(await game(id)).toMatchObject({ status: 'finished', winner: me, points: 2, cube: 2 })
 })
 
+test('the cube goes back and forth up to 64, or is open to both with the house rule', async () => {
+  const id = await start('1, true')
+  await playTurn(id)
+  const doubles = async (gid: string) => { const { me, other } = await turnOf(gid); await as(me, 'select public.offer_double($1)', [gid]); await as(other, 'select public.answer_double($1, true)', [gid]) }
+  for (const value of [2, 4, 8, 16, 32, 64]) {
+    await doubles(id)
+    expect((await game(id)).cube).toBe(value)
+    const before = await turnOf(id)
+    await expect(as(before.me, 'select public.offer_double($1)', [id])).rejects.toThrow('not_your_turn')
+    await playTurn(id) // whoever offered still plays the turn
+    expect((await game(id)).turn).toBe(-before.g.turn)
+    if ((await game(id)).status !== 'active') return
+  }
+  await expect(as((await turnOf(id)).me, 'select public.offer_double($1)', [id])).rejects.toThrow('not_your_turn')
+
+  const house = await start('3, true, null, true')
+  await playTurn(house)
+  await doubles(house)
+  await doubles(house) // the same player again
+  expect(await game(house)).toMatchObject({ cube: 4, cube_owner: 0 })
+  await as(A, 'select public.resign_game($1)', [house])
+  if (Math.max(...(await game(house)).score) >= 3) {
+    const [{ rematch: r }] = await as(A, 'select public.rematch($1)', [house])
+    expect(await game(r)).toMatchObject({ cube_free: true })
+    await as(A, 'select public.cancel_game($1)', [r])
+  }
+})
+
 test('matches carry the score, and the Crawford game has no doubling', async () => {
   let id = await start('3, true')
   await as((await game(id)).black, 'select public.resign_game($1)', [id]) // White 1-0

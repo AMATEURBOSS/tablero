@@ -8,6 +8,7 @@ alter table public.games
   add column if not exists cube_on boolean not null default false,
   add column if not exists cube int not null default 1,
   add column if not exists cube_owner smallint not null default 0,     -- 0 = either player may double
+  add column if not exists cube_free boolean not null default false,   -- house rule: either player may always double
   add column if not exists crawford boolean not null default false,    -- no doubling in this one game
   add column if not exists turn_limit int,                             -- seconds per turn, null = no timer
   add column if not exists turn_started timestamptz not null default now(),
@@ -38,7 +39,8 @@ drop trigger if exists bg_game_change on public.games;
 create trigger bg_game_change before update on public.games for each row execute function public.bg_game_change();
 
 drop function if exists public.create_game(uuid);
-create or replace function public.create_game(grp uuid default null, points_to int default 1, with_cube boolean default false, seconds int default null) returns uuid
+drop function if exists public.create_game(uuid, int, boolean, int);
+create or replace function public.create_game(grp uuid default null, points_to int default 1, with_cube boolean default false, seconds int default null, either_doubles boolean default false) returns uuid
 language plpgsql security definer set search_path = '' as $$
 declare
   me uuid := public.bg_me();
@@ -55,7 +57,7 @@ begin
   if gid is null then
     insert into public.games (created_by, group_id) values (me, grp) returning id into gid;
   end if;
-  update public.games set match_to = points_to, cube_on = with_cube, turn_limit = seconds, updated_at = now() where id = gid;
+  update public.games set match_to = points_to, cube_on = with_cube, cube_free = with_cube and either_doubles, turn_limit = seconds, updated_at = now() where id = gid;
   return gid;
 end $$;
 
@@ -74,8 +76,8 @@ begin
     end if;
     return g.rematch_id;
   end if;
-  insert into public.games (created_by, group_id, invited, match_to, cube_on, turn_limit)
-  values (me, g.group_id, case when me = g.white then g.black else g.white end, g.match_to, g.cube_on, g.turn_limit)
+  insert into public.games (created_by, group_id, invited, match_to, cube_on, cube_free, turn_limit)
+  values (me, g.group_id, case when me = g.white then g.black else g.white end, g.match_to, g.cube_on, g.cube_free, g.turn_limit)
   returning id into nid;
   update public.games set rematch_id = nid where id = gid;
   return nid;
@@ -97,8 +99,8 @@ begin
   end if;
   if g.rematch_id is not null then return g.rematch_id; end if;
   before := case when g.winner = g.white then greatest(g.score[1] - g.points, g.score[2]) else greatest(g.score[1], g.score[2] - g.points) end;
-  insert into public.games (created_by, group_id, status, phase, white, black, match_to, score, cube_on, turn_limit, crawford)
-  values (me, g.group_id, 'active', 'opening', g.white, g.black, g.match_to, g.score, g.cube_on, g.turn_limit,
+  insert into public.games (created_by, group_id, status, phase, white, black, match_to, score, cube_on, cube_free, turn_limit, crawford)
+  values (me, g.group_id, 'active', 'opening', g.white, g.black, g.match_to, g.score, g.cube_on, g.cube_free, g.turn_limit,
     greatest(g.score[1], g.score[2]) = g.match_to - 1 and before < g.match_to - 1)
   returning id into nid;
   update public.games set rematch_id = nid where id = gid;
@@ -120,7 +122,7 @@ begin
   update public.games set phase = 'double', updated_at = now() where id = gid;
 end $$;
 
--- Take it and play on for twice the points, or give up the game for what it was worth before.
+-- Take it, own the cube and play on for twice the points, or give up the game for what it was worth before.
 create or replace function public.answer_double(gid uuid, take boolean) returns void
 language plpgsql security definer set search_path = '' as $$
 declare
@@ -132,7 +134,7 @@ begin
     raise exception 'not_your_turn';
   end if;
   if take then
-    update public.games set phase = 'play', cube = g.cube * 2, cube_owner = -g.turn, updated_at = now() where id = gid;
+    update public.games set phase = 'play', cube = g.cube * 2, cube_owner = case when g.cube_free then 0 else -g.turn end, updated_at = now() where id = gid;
   else
     update public.games set phase = 'play', status = 'finished', resigned = true, points = 1, updated_at = now(),
       winner = case when g.turn = 1 then g.white else g.black end where id = gid;

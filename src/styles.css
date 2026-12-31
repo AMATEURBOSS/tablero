@@ -164,6 +164,12 @@ legend { font-weight: 650; padding: 0; margin-bottom: 8px; }
 .quick { display: grid; grid-template-columns: repeat(6, 1fr); gap: 4px; }
 .quick button { padding: 0; min-height: 44px; font-size: 21px; border-color: transparent; }
 
+.board-cube { transition: transform .6s cubic-bezier(.3, .9, .35, 1); pointer-events: none; }
+.board-cube rect { fill: var(--l1); stroke: var(--gold); stroke-width: 6; }
+.board-cube text { font: 800 40px 'Albert Sans Variable', sans-serif; text-anchor: middle; fill: #221b2e; }
+.cube-note { padding: 6px 10px 0; font-size: 15.5px; color: var(--soft); }
+.check-sub { margin-left: 36px; }
+
 /* Replay, lessons, records */
 .replay-line { padding: 10px 10px 0; font-weight: 600; min-height: 38px; }
 .replay-row { justify-content: center; }
@@ -271,6 +277,7 @@ small { font-size: 14.5px; font-weight: 450; }
   header { padding-block: 0; }
   .match { grid-template-columns: minmax(0, 1fr); }
   .table { display: grid; grid-template-columns: auto minmax(190px, 1fr); grid-template-rows: auto 1fr auto; gap: 0 14px; max-width: 860px; min-width: 0; }
+  .cube-note { grid-column: 1 / -1; }
   .board { grid-column: 1; grid-row: 1 / 4; width: auto; height: calc(100dvh - 62px); }
   .strip { grid-column: 2; margin: 0 !important; flex-wrap: wrap; align-content: start; gap: 2px 8px; }
   .strip .pips { width: 100%; font-size: 15px; }

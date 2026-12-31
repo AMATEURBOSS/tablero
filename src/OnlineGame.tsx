@@ -124,7 +124,7 @@ export default function OnlineGame({ id, me, names }: { id: string; me: string; 
           <>
             <h2>{g.invited ? t('waitingFor', names(g.invited)) : t('inviteTitle')}</h2>
             {!g.invited && <p>{t('inviteText')}</p>}
-            <p className="quiet">{g.match_to > 1 ? t('toPoints', g.match_to) : t('oneGame')}{g.turn_limit && `, ${t('perTurn', timeLabel(g.turn_limit))}`}{g.cube_on && `, ${t('cube').toLowerCase()}`}</p>
+            <p className="quiet">{g.match_to > 1 ? t('toPoints', g.match_to) : t('oneGame')}{g.turn_limit && `, ${t('perTurn', timeLabel(g.turn_limit))}`}{g.cube_on && `, ${t('cube').toLowerCase()}`}{g.cube_free && `, ${t('cubeFree').toLowerCase()}`}</p>
             {!g.invited && <Share url={location.href} text={t('shareText')} />}
             <div className="row">
               <button onClick={() => act(() => call('cancel_game', { gid: id })).then(() => { location.hash = '/' })}>{t('cancel')}</button>
@@ -152,7 +152,7 @@ export default function OnlineGame({ id, me, names }: { id: string; me: string; 
     <Match key={id} board={g.board} turn={g.turn} dice={g.dice} phase={g.phase} opening={g.opening} turnNo={g.move_count} over={g.status === 'finished'}
       viewer={side || 1} controls={side ? [side] : []}
       names={{ white, red }}
-      matchTo={g.match_to} score={g.score} crawford={g.crawford && g.cube_on} cube={g.cube} cubeOwner={g.cube_owner}
+      matchTo={g.match_to} score={g.score} crawford={g.crawford && g.cube_on} cubeOn={g.cube_on} cube={g.cube} cubeOwner={g.cube_owner}
       mayDouble={canDouble({ ...g, cubeOwner: g.cube_owner, winner: g.winner ? 1 : 0 }, g.cube_on)}
       onDouble={() => act(() => call('offer_double', { gid: id }))} onAnswer={take => act(() => call('answer_double', { gid: id, take }))}
       seconds={g.turn_limit} deadline={g.turn_limit && Date.parse(g.turn_started) + ahead + g.turn_limit * 1000}

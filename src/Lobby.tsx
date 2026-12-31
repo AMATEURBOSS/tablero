@@ -56,9 +56,9 @@ export default function Lobby({ me, names, group, groups }: { me: string; names:
     e.preventDefault()
     if (!options) return
     try { localStorage.setItem('tablero-options', JSON.stringify(options)) } catch { /* private mode */ }
-    act(() => call<string>('create_game', { grp: group.id, points_to: options.matchTo, with_cube: options.cube, seconds: options.seconds }))
+    act(() => call<string>('create_game', { grp: group.id, points_to: options.matchTo, with_cube: options.cube, seconds: options.seconds, ...(options.cube && options.cubeFree ? { either_doubles: true } : {}) }))
   }
-  const about = (g: GameRow) => [g.match_to > 1 && t('toPoints', g.match_to), g.turn_limit && t('perTurn', timeLabel(g.turn_limit)), g.cube_on && t('cube')].filter(Boolean).join(', ')
+  const about = (g: GameRow) => [g.match_to > 1 && t('toPoints', g.match_to), g.turn_limit && t('perTurn', timeLabel(g.turn_limit)), g.cube_on && t(g.cube_free ? 'cubeFree' : 'cube')].filter(Boolean).join(', ')
   const games = all?.filter(g => g.group_id === group.id)
   const isMine = (g: GameRow) => [g.white, g.black, g.created_by, g.invited].includes(me)
   const mine = games?.filter(isMine) ?? []

@@ -30,6 +30,8 @@ export default function OptionFields({ value, onChange }: { value: Options; onCh
       )}
       <label className="check"><input type="checkbox" checked={value.cube} onChange={e => onChange({ ...value, cube: e.target.checked })} />
         <span>{t('cube')}<small>{t('cubeHint')}</small></span></label>
+      {value.cube && <label className="check check-sub"><input type="checkbox" checked={value.cubeFree ?? false} onChange={e => onChange({ ...value, cubeFree: e.target.checked })} />
+        <span>{t('cubeFree')}<small>{t('cubeFreeHint')}</small></span></label>}
     </>
   )
 }

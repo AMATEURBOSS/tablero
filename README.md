@@ -63,7 +63,7 @@ The game appears at `https://YOUR-USERNAME.github.io/tablero/` a minute or two l
 - To start, each player rolls one die. A tie is rolled again. The higher one goes first and either plays those two dice or rolls both again.
 - Players see only the people, games and scores of the groups they are in. Whoever creates a group owns it, and can reset its scores, remove players and replace the invite link.
 - With a turn timer, a turn that runs out is played automatically, and three in a row lose the game. This happens when either player has the game open.
-- Scoring: 1 point for a win, 2 for a gammon, 3 for a backgammon. The doubling cube, when it is on, multiplies that.
+- Scoring: 1 point for a win, 2 for a gammon, 3 for a backgammon. The doubling cube, when it is on, multiplies that. Whoever accepts a double owns the cube and is the only one who can double next, up to 64. A house rule lets either player double.
 - On the free plan, Supabase pauses a project after about a week without use. Open the Supabase dashboard and restore it; nothing is lost.
 - Someone forgot their password? In the SQL Editor:
 

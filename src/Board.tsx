@@ -115,6 +115,8 @@ export type BoardProps = {
   /** The opening roll: one die in each player's half, 0 = not rolled. */
   opening?: { mine: number; theirs: number }
   diceKey?: string | number
+  /** The doubling cube: in the middle until someone owns it, then on their side. */
+  cube?: { value: number; owner: 'me' | 'them' | null }
   /** Whose checkers can be moved now: the viewer's, or (sharing one screen) the other player's. */
   mover?: 'me' | 'them' | null
   sources?: Set<number>
@@ -124,7 +126,7 @@ export type BoardProps = {
   onMove?: (from: number, to: number) => void
 }
 
-export default function Board({ board, viewer, dice = [], diceSide = 1, opening, diceKey, mover, sources, selected = null, targets, onSelect, onMove }: BoardProps) {
+export default function Board({ board, viewer, dice = [], diceSide = 1, opening, diceKey, cube, mover, sources, selected = null, targets, onSelect, onMove }: BoardProps) {
   const t = useT()
   const id = useId().replace(/:/g, '')
   const s = useNarrow() ? tall : wide
@@ -250,6 +252,17 @@ export default function Board({ board, viewer, dice = [], diceSide = 1, opening,
       {[s.F, s.F + 6 * s.C + s.BAR].map(x => <rect key={x} x={x} y={s.top} width={6 * s.C} height={s.bottom - s.top} className="field-edge" />)}
       {[0, -1].map(p => <rect key={p} {...zone(p)} rx="16" className="tray" />)}
       <g className="hinges">{[0.2, 0.8].map(f => <rect key={f} x={s.F + 6 * s.C + s.BAR / 2 - 13} y={s.top + (s.bottom - s.top) * f - 34} width="26" height="68" rx="6" />)}</g>
+
+      {cube && (() => {
+        const size = s.tall ? 62 : 74
+        const y = cube.owner === null ? mid : cube.owner === 'me' ? s.bottom - size / 2 - 8 : s.top + size / 2 + 8
+        return (
+          <g className="board-cube" role="img" aria-label={`${t('cube')} ${cube.value}`} style={{ transform: `translate(${s.F + 6 * s.C + s.BAR / 2}px, ${y}px) scale(${cube.owner === null ? 0.68 : 1})` }}>
+            <rect x={-size / 2} y={-size / 2} width={size} height={size} rx="12" />
+            <text y={size * 0.17}>{cube.value}</text>
+          </g>
+        )
+      })()}
 
       {selected !== null && targets && [...targets].map(p =>
         p >= 1 && p <= 24

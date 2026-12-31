@@ -63,6 +63,8 @@ test('doubling on one device', () => {
   expect([canDouble(g, true), canDouble(g, false)]).toEqual([true, false])
   g = answer(offer(g), true)
   expect([g.cube, g.cubeOwner, canDouble(g, true)]).toEqual([2, -g.turn, false])
+  const free = answer(offer({ ...g, cube: 1, cubeOwner: 0, options: { ...options, cubeFree: true } }), true)
+  expect([free.cube, free.cubeOwner, canDouble(free, true)]).toEqual([2, 0, true])
   g = turn(g)
   const by = g.turn
   g = answer(offer(g), false)

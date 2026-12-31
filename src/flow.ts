@@ -4,7 +4,7 @@ import { START, applyStep, isHit, offCount, rollDice, rollDie, seenBy, winPoints
 import { choosePlay, type Level } from './computer'
 import type { Turn } from './Match'
 
-export type Options = { matchTo: number; cube: boolean; seconds: number | null }
+export type Options = { matchTo: number; cube: boolean; /** House rule: either player may always double. */ cubeFree?: boolean; seconds: number | null }
 export type LocalOptions = Options & { computer: Level | null }
 export type Local = {
   options: LocalOptions
@@ -66,7 +66,7 @@ export const canDouble = (g: Pick<Local, 'phase' | 'dice' | 'crawford' | 'cube' 
   cubeOn && !g.winner && g.phase === 'play' && !g.dice && !g.crawford && g.cube < 64 && (g.cubeOwner === 0 || g.cubeOwner === g.turn)
 export const offer = (g: Local): Local => ({ ...g, phase: 'double', turnStarted: now() })
 export const answer = (g: Local, take: boolean): Local =>
-  take ? { ...g, phase: 'play', cube: g.cube * 2, cubeOwner: -g.turn as Side, turnStarted: now() } : finish(g, g.turn, 1, true)
+  take ? { ...g, phase: 'play', cube: g.cube * 2, cubeOwner: g.options.cubeFree ? 0 : -g.turn as Side, turnStarted: now() } : finish(g, g.turn, 1, true)
 export const giveUp = (g: Local, side: Side): Local => {
   const theirs = seenBy(g.board, -side as Side)
   return finish(g, -side as Side, offCount(theirs) > 0 ? winPoints(theirs) : 1, true)
